@@ -21,7 +21,8 @@ REMOTE_URL_DEFAULT = "https://texlive.net/cgi-bin/latexcgi"
 ERR_LINE_RE = re.compile(r'^! (.*)')
 LINE_NO_RE = re.compile(r'^l\.(\d+)\s*(.*)')
 PKG_RE = re.compile(r'^Package: (\S+) +(.*)')
-OUTPDF_RE = re.compile(r'Output written on (.+?\.pdf) \((\d+) pages?, (\d+) bytes?\)')
+OUTPDF_RE = re.compile(r'Output written on (.+?\.pdf) \((\d+) pages?'
+                       r'(?:, (\d+) bytes?)?\)')
 RERUN_RE = re.compile(r'(Rerun to get|Label\(s\) may have changed|'
                       r'Package rerunfilecheck)')
 UNDEF_REF_RE = re.compile(r"LaTeX Warning: Reference `([^']+)' on page "
@@ -97,7 +98,7 @@ def parse_log(text, taxonomy):
         m = OUTPDF_RE.search(line)
         if m:
             pdf_info = {"file": m.group(1), "pages": int(m.group(2)),
-                        "bytes": int(m.group(3))}
+                        "bytes": int(m.group(3)) if m.group(3) else None}
         if "Overfull \\hbox" in line or "Overfull \\vbox" in line:
             overfull += 1
         m = UNDEF_REF_RE.search(line)
@@ -298,9 +299,16 @@ def main():
 
     engine = args.engine
     if not engine:
-        engine = "xelatex" if re.search(
-            r'\\usepackage[^{]*\{(fontspec|ctex|xeCJK|polyglossia)', main_text) \
-            else "pdflatex"
+        # 引擎判定与 tex_lint 的 engine_hint 对齐：ctex 文档类/宏包、
+        # fontspec/xeCJK/polyglossia → xelatex；正文含中文（注释不算）
+        # 也提示 xelatex（pdflatex 下必然 Unicode 报错）。
+        main_nc = "\n".join(re.sub(r'(?<!\\)%.*', '', l)
+                            for l in main_text.splitlines())
+        engine = "xelatex" if (
+            re.search(r'\\usepackage[^{]*\{(fontspec|ctex|xeCJK|polyglossia)',
+                      main_nc)
+            or re.search(r'\\documentclass[^{]*\{ctex', main_nc)
+            or re.search(r'[一-鿿]', main_nc)) else "pdflatex"
     # 引擎探测：PATH 优先；再探常见安装目录（评测镜像常把 TeX 装在标准位置
     # 但不一定进 PATH），找到则临时 prepend 并在清单记录 engine_path。
     engine_path = shutil.which(engine, path=env["PATH"])
@@ -494,10 +502,13 @@ def main():
               encoding="utf-8") as f:
         json.dump(manifest, f, ensure_ascii=False, indent=1)
 
+    pdf_desc = "无"
+    if rep["pdf"]:
+        pdf_desc = rep["pdf"]["file"] + (
+            "(%d页)" % rep["pdf"]["pages"]
+            if rep["pdf"].get("pages") is not None else "(页数未解析)")
     print("build: passes=%d converged=%s pdf=%s"
-          % (len(passes), converged,
-             "%s(%d页)" % (rep["pdf"]["file"], rep["pdf"]["pages"])
-             if rep["pdf"] else "无"))
+          % (len(passes), converged, pdf_desc))
     print("errors=%d warnings=%d undefined_refs=%d undefined_cites=%d "
           "overfull=%d" % (len(rep["errors"]), len(rep["warnings"]),
                            len(rep["undefined_refs"]),

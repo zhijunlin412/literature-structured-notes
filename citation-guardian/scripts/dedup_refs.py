@@ -6,7 +6,7 @@
 
 用法:
   python dedup_refs.py --entries entries.json --out dedup_candidates.json
-  entries.json: 由 Agent 结构化的条目数组
+  entries.json: 由 Agent 结构化的条目数组（或含 entries 数组的对象）
     [{"key":"1","type":"journal","authors":["Suen, N.-T.",...],"title":"...",
       "journal":"...","year":"2017","volume":"46","issue":"2","pages":"337-365","doi":"..."}]
 """
@@ -16,6 +16,30 @@ try:
     sys.stdout.reconfigure(encoding="utf-8")
 except Exception:
     pass
+
+def load_json_or_fatal(path, label):
+    """读取 JSON 文件；任何读取/解析失败都 FATAL exit 2，绝不抛 traceback。"""
+    try:
+        with open(path, encoding="utf-8-sig") as f:
+            raw = f.read()
+    except OSError as ex:
+        print(f"FATAL: 无法读取{label} {path}: {ex}")
+        sys.exit(2)
+    if not raw.strip():
+        print(f"FATAL: {label}为空文件: {path}")
+        sys.exit(2)
+    try:
+        return json.loads(raw)
+    except json.JSONDecodeError as ex:
+        print(f"FATAL: {label}不是合法 JSON: {path}: {ex}")
+        sys.exit(2)
+
+def _year_int(v):
+    """'2017' -> 2017；'2017a' / 'n.d.' / None -> None（调用方跳过年份判据）。"""
+    try:
+        return int(str(v).strip())
+    except (TypeError, ValueError):
+        return None
 
 def norm_title(t):
     t = unicodedata.normalize("NFC", t or "").lower()
@@ -53,9 +77,10 @@ def score_pair(x, y):
         return 0.95, [2], ev
     if ratio >= 0.9 and same_first and same_year:
         return 0.8, [3], ev
-    # 预印本 ↔ 正式版：题名一致、作者一致、年相邻
-    if tx == ty and same_first and x.get("year") and y.get("year") \
-            and abs(int(x["year"]) - int(y["year"])) <= 2:
+    # 预印本 ↔ 正式版：题名一致、作者一致、年相邻（年份无法解析为整数时跳过此判据）
+    yx, yy = _year_int(x.get("year")), _year_int(y.get("year"))
+    if tx == ty and same_first and yx is not None and yy is not None \
+            and abs(yx - yy) <= 2:
         return 0.85, ["预印本↔正式版"], ev
     return round(ratio, 3), [], ev
 
@@ -66,7 +91,18 @@ def main():
     ap.add_argument("--threshold", type=float, default=0.75)
     a = ap.parse_args()
 
-    entries = json.load(open(a.entries, encoding="utf-8-sig"))
+    data = load_json_or_fatal(a.entries, "entries.json")
+    if isinstance(data, dict):
+        data = data.get("entries")
+    if not isinstance(data, list):
+        print("FATAL: entries.json 应为条目数组，或含 entries 数组的 JSON 对象:", a.entries)
+        sys.exit(2)
+    entries = data
+    for i, e in enumerate(entries):
+        if not isinstance(e, dict) or not e.get("key"):
+            print(f"FATAL: entries.json 第 {i} 条（0 起）缺 key 字段，无法进行去重比对: {a.entries}")
+            sys.exit(2)
+
     cands = []
     for i in range(len(entries)):
         for j in range(i + 1, len(entries)):

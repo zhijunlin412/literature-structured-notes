@@ -25,7 +25,7 @@ description: 参考文献与引用管理（中文学术稿件为主，兼容英�
 
 ### 1. 读任务，备输入
 
-读 `/input/case.json` 与 `task.md`：目标规范（GB/T 7714 / APA / 著者—出版年制）、指定范围、稿件与文献库文件位置。把稿件与文献库放进 `/app/work`。
+读 `/input/case.json` 与 `task.md`：目标规范（GB/T 7714 / APA / 著者—出版年制）、指定范围、稿件与文献库文件位置；记录 `case_id` 与**输出契约**（case.json 中的 `output_contract`/`output_fields`/`outputs` 等字段声明——有什么算什么，第 7 步要镜像进 result.json）。全部产物落 `/app/output`。把稿件与文献库放进 `/app/work`。
 
 ### 2. 独立清点（外部分母）
 
@@ -50,10 +50,10 @@ python scripts/dedup_refs.py --entries work/entries.json --out work/dedup_candid
 ```
 python scripts/sync_refs.py --manuscript work/manuscript.md --entries work/entries.json --plan work/plan.json --out-dir work/sync
 python scripts/check_refs.py --manuscript work/sync/manuscript_updated.md --entries work/sync/entries_synced.json --styles assets/citation_styles.json --out work/check_report.json
-python scripts/assemble_refs.py --case /input/case.json --synced work/sync/entries_synced.json --change-log work/sync/change_log.json --manuscript work/sync/manuscript_updated.md --check work/check_report.json --styles assets/citation_styles.json --out /app/output
+python scripts/assemble_refs.py --case /input/case.json --synced work/sync/entries_synced.json --change-log work/sync/change_log.json --manuscript work/sync/manuscript_updated.md --check work/check_report.json --styles assets/citation_styles.json --contract-fill work/contract_fill.json --out /app/output
 ```
 
-跑一次完整组装，让 `/app/output/result.json` 尽早是完整的部分结果。
+其中 `work/contract_fill.json` 以第 1 步读到的契约字段名为键、交付内容摘要或文件路径为值（case.json 没声明契约时，用默认三键：`目标产物`、`事实与来源映射`、`版本与边界`）。跑一次完整组装，让 `/app/output/result.json` 尽早是完整的部分结果。
 
 ### 5. 第二批增强：论断匹配与位置处置
 
@@ -65,7 +65,7 @@ check 报 error（悬空、断号、缺字段、假核验）必须修：改 entr
 
 ### 7. 交付核对
 
-`/app/output`：`result.json`（case_id、status、stats 含 renumber_map、merge_records、uncited_entries）、`manuscript_updated.md`、`references_gbt7714.txt`、`check_report.json`、`report.md`。status 诚实：有 error 是 needs_fix，有未决项写进 human_review。
+`/app/output`：`result.json`（case_id、status、契约字段镜像、stats 含 renumber_map、merge_records、uncited_entries）、`manuscript_updated.md`、`references_gbt7714.txt`、`check_report.json`、`report.md`。status 诚实：有 error 是 needs_fix，有未决项写进 human_review。契约字段缺失会在 result 里显式标 `contract.missing`——尽量别缺。
 
 ## 异常处理
 

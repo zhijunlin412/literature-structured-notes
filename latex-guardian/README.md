@@ -45,6 +45,6 @@ tex_check.py   五项门禁：静态干净 / 编译三态 / 无 "??"（PDF 抽�
 
 ## 已验证
 
-- 静态诊断：示例工程 3 处注入错误（\celsius 无 siunitx、\toprule 无 booktabs、fig:sem 无 label）不编译全部定位；破坏测试覆盖缺图片、缺 .bib、cite 键不在库、环境不配平、$ 未闭合、中文无 ctex、必填项为空、verbatim 不误报。
+- 静态诊断：示例工程 3 处注入错误（\qty 无 siunitx、\toprule 无 booktabs、fig:sem 无 label）不编译全部定位；破坏测试 18/18 覆盖缺图片、缺 .bib、cite 键不在库、环境不配平、$ 未闭合、中文无 ctex（注释中中文不误报）、必填项为空、verbatim 不误报、注释掉的 \usepackage 不算已加载、多文件工程、label 重复定义。
 - 真实演示（TeX Live 2026，texlive.net 公共服务）：4 处注入错误的化学稿件 lint 先行定位，修复后编译收敛、引用真实解析（Suen et al., Chem. Soc. Rev. 2017, DOI 10.1039/c6cs00328a），门禁全过。
 - 编译诊断破坏测试 8/8：缺宏包/数学错误/环境不配平/label 拼错/cite 键拼错正确归类；无本地 TeX、目录不存在、无主文件干净失败；远程不可达写出诚实失败报告再 exit 2。

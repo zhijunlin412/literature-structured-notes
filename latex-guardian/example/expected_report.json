@@ -1,28 +1,47 @@
 {
-  "_说明": "对 example/project 运行 tex_build.py 所得诊断报告的形态示意（数值来自一次真实远程编译，但仅作接口示例，非正式案例结果）。",
-  "project": "example/project",
-  "main": "main.tex",
-  "engine": "pdflatex",
-  "backend": "remote",
-  "bib_mode": "none",
-  "converged": false,
-  "errors": [
-    {"class": "undefined_control_sequence", "file": "./main.tex", "line": 14,
-     "message": "Undefined control sequence.",
-     "guide": "命令未定义：常见于拼写错误或缺宏包……（即 \\celsius）"},
-    {"class": "undefined_control_sequence", "file": "./main.tex", "line": 22,
-     "message": "Undefined control sequence.",
-     "guide": "……（即 \\toprule，根因是 booktabs 被注释）"},
-    {"class": "undefined_control_sequence", "file": "./main.tex", "line": 24,
-     "message": "Undefined control sequence.", "guide": "（\\midrule）"},
-    {"class": "undefined_control_sequence", "file": "./main.tex", "line": 27,
-     "message": "Undefined control sequence.", "guide": "（\\bottomrule）"}
-  ],
-  "undefined_refs": ["fig:sem"],
-  "undefined_citations": [],
-  "_修复示意": [
-    "补加载 booktabs（根因修复）",
-    "\\celsius 改为 $^{\\circ}$C",
-    "删除无对应 \\label 的 fig:sem 引用（工程无此图，不编造）"
-  ]
+ "project": "D:\\Users\\波尔\\files\\sessions\\prod\\2c3dfd21-04c6-4e95-841a-8d319950f643\\bohrium\\latex-guardian\\example\\project",
+ "main": "main.tex",
+ "documentclass": "article",
+ "packages_loaded": [
+  "amsmath"
+ ],
+ "engine_hint": "pdflatex",
+ "errors": [
+  {
+   "class": "undefined_reference",
+   "file": "main.tex",
+   "line": 15,
+   "text": "The parameters are listed in Table~\\ref{tab:params} and Fig.~\\ref{fig:sem}. % Error 3: fig:sem has no \\label",
+   "guide": "\\ref 指向不存在的 label 'fig:sem'：PDF 里会显示 ??。补上 \\label{fig:sem} 或修正拼写。"
+  },
+  {
+   "class": "missing_package",
+   "file": "main.tex",
+   "line": 27,
+   "text": "\\bottomrule",
+   "guide": "\\bottomrule 由宏包 booktabs 提供，但导言区未加载：在导言区加 \\usepackage{booktabs}（注意加载顺序，如 hyperref 靠后）。"
+  },
+  {
+   "class": "missing_package",
+   "file": "main.tex",
+   "line": 14,
+   "text": "The sample was kept at \\qty{120}{\\degreeCelsius} for 8 h. % Error 1: \\qty used but siunitx not loaded",
+   "guide": "\\degreeCelsius 由宏包 siunitx 提供，但导言区未加载：在导言区加 \\usepackage{siunitx}（注意加载顺序，如 hyperref 靠后）。"
+  }
+ ],
+ "warnings": [],
+ "undefined_refs": [
+  "fig:sem"
+ ],
+ "undefined_citations": [],
+ "stats": {
+  "tex_files": 1,
+  "labels": 1,
+  "ref_uses": 2,
+  "cite_uses": 0,
+  "bib_files": [],
+  "bib_entries": 0,
+  "required_missing": []
+ },
+ "note": "静态诊断（未编译）：ref/cite 闭合、宏包缺失、环境配平、缺文件均为源文件级真实核对；编译级问题（宏包内部错误、字体、溢出）需 tex_build 补充。"
 }

@@ -1,47 +1,50 @@
 # latex-guardian
 
-LaTeX 写作与编译的**编译-诊断-交付闭环**：编译得通、改得对、交得可用、复现得了。
+LaTeX 写作与编译：**静态诊断优先、编译验证可选、交付可复核**。
+覆盖三类任务——修复报错工程、迁入目标模板、从材料生成 LaTeX 稿件。
 
 ## 工作原理
 
 ```
-LaTeX 工程 ──tex_scan.py──> project.json（主文件/依赖图/缺文件/文献方式/引擎建议）
-              │
+LaTeX 工程 / 材料 ──tex_lint.py──> lint_report.json（静态诊断，无需任何 TeX 环境）
+              │    缺文件 / 环境不配平 / $ 未闭合 / 未解析 \ref \cite /
+              │    命令-宏包缺失 / 中文无支撑 / 必填项为空 → 文件:行号+指引
               ▼
-tex_build.py  多轮编译（engine→bibtex/biber→engine×N，自动加轮至收敛）
-              │  解析日志：错误归类根因 + 定位 文件:行号 + 修复指引
-              │  未解析 \ref/\cite 单独列出（PDF 里的 "??"）
-              ├──> build_report.json（诊断报告）
-              └──> manifest.json（引擎/宏包版本、命令、轮次 → 可复现构建）
-              │
+Agent 分类型执行：修复（定点改）/ 适配（换壳迁内容）/ 生成（从材料成稿，
+              数字带 % source 注释）；修改逐字记入 changes.json；改一处重跑 lint
               ▼
-Agent 按报告定点修复 .tex（根因修复，不掩盖症状；每处修改记入 changes.json）
-              │  改一处，重跑一次 tex_build
+tex_build.py   有编译器才跑：PATH → 常见安装目录 → 远程公共服务（诚实标注）
+               多轮编译+bibtex/biber 收敛；日志解析成 build_report.json；
+               manifest.json 记引擎/宏包版本/命令 → 可复现构建
               ▼
-tex_check.py  四项门禁：编译干净 / PDF 无 "??" / 模板必填项非空 / 可编辑源码
-              └──> result.json（status 如实：complete/partial/failed）
+tex_check.py   五项门禁：静态干净 / 编译三态 / 无 "??"（PDF 抽取或静态
+               引用闭合替代判定）/ 必填项 / 可编辑源码
+               └──> result.json（case_id + 契约字段镜像 + 诚实 status）
 ```
 
 ## 目录
 
 | 路径 | 说明 |
 |---|---|
-| `SKILL.md` | 使用说明（预算纪律、工作流程、输出契约、异常处理） |
-| `scripts/tex_scan.py` | 工程结构识别（纯标准库） |
-| `scripts/tex_build.py` | 编译驱动 + 日志诊断 + 复现清单（纯标准库，调用系统 TeX） |
-| `scripts/tex_check.py` | 交付门禁与 result.json（纯标准库） |
-| `assets/error_taxonomy.json` | 错误分类表：模式 → 根因 → 修复指引（可扩展） |
+| `SKILL.md` | 使用说明（预算纪律、任务分诊、工作流程、输出契约、异常处理） |
+| `scripts/tex_lint.py` | **静态诊断（纯标准库，零依赖，不需要 TeX）** |
+| `scripts/tex_scan.py` | 工程结构识别（主文件/依赖图/引擎建议） |
+| `scripts/tex_build.py` | 编译驱动 + 日志诊断 + 复现清单（本地探测/远程后备） |
+| `scripts/tex_check.py` | 交付门禁与 result.json（含输出契约镜像） |
+| `assets/command_packages.json` | 命令/环境 → 宏包对照表（lint 用，可扩展） |
+| `assets/error_taxonomy.json` | 编译错误分类表：模式 → 根因 → 修复指引（12 类） |
 | `example/` | 最小示例工程（含 3 处典型错误）+ 诊断报告示意 |
 
 ## 设计要点
 
-- **不停在第一条错误**：nonstopmode 跑完整轮，一次给出全部错误的根因分类与文件:行号。
-- **引用未解析视同未完成**：undefined refs/citations 在日志里只是 warning，但交付标准里它们是 PDF 中的 "??"，必须清零才算 converged。
-- **复现得了**：manifest 记录引擎版本、宏包及版本（从日志 Package: 行提取）、文献样式、逐轮命令与耗时。
-- **诚实状态**：没有编译器就报 exit 2，绝不假装编译成功；PDF "??" 检查工具缺失时标注 skipped 而不是默认通过。
+- **静态优先**：未解析引用、缺宏包、环境不配平、缺文件这些高频硬伤不需要编译就能从源文件核对——评测/使用环境没有 TeX 时依然交付可复核的诊断与修复；有 TeX 时编译是增强验证，不是前提。
+- **不停在第一条错误**：lint 与 build 报告都一次给全，按根因排序修复。
+- **引用未解析视同未完成**：undefined refs/citations 在编译日志里只是 warning，但它们是 PDF 里的 "??"；lint 静态闭合核验与 pdftotext 抽取双重把关。
+- **诚实状态**：没有编译器就明说"编译未验证"，partial 写明限制；绝不假装编译成功，不把错误页面当日志解析。
+- **复现得了**：manifest 记录引擎路径与版本、宏包及版本、命令与轮次。
 
 ## 已验证
 
-- 真实演示（TeX Live 2026，texlive.net 公共服务后端）：4 处注入错误全部被归类定位（文件:行号+修复指引），修复后收敛、引用真实解析、门禁四项全过（含 pdftotext 抽取查 "??"）。
-- 破坏测试 8/8：缺宏包/数学错误/环境不配平/label 拼错/cite 键拼错全部正确归类；无本地 TeX、目录不存在、无主文件干净失败。
-- 远程后端细节：服务端 batchmode 只报第一个错误，脚本用 `\nonstopmode` 包装器让一次运行暴露全部错误且行号不变；后端与版本如实写入 manifest。
+- 静态诊断：示例工程 3 处注入错误（\celsius 无 siunitx、\toprule 无 booktabs、fig:sem 无 label）不编译全部定位；破坏测试覆盖缺图片、缺 .bib、cite 键不在库、环境不配平、$ 未闭合、中文无 ctex、必填项为空、verbatim 不误报。
+- 真实演示（TeX Live 2026，texlive.net 公共服务）：4 处注入错误的化学稿件 lint 先行定位，修复后编译收敛、引用真实解析（Suen et al., Chem. Soc. Rev. 2017, DOI 10.1039/c6cs00328a），门禁全过。
+- 编译诊断破坏测试 8/8：缺宏包/数学错误/环境不配平/label 拼错/cite 键拼错正确归类；无本地 TeX、目录不存在、无主文件干净失败；远程不可达写出诚实失败报告再 exit 2。

@@ -12,7 +12,7 @@
 #
 # 用法：python tex_build.py --project <dir> [--main main.tex] [--engine pdflatex]
 #        [--engine-dir <TeX bin 目录>] [--build-dir <dir>] [--out report.json]
-import argparse, json, os, re, shutil, subprocess, sys, time, uuid
+import argparse, glob, json, os, re, shutil, subprocess, sys, time, uuid
 import urllib.request
 import urllib.error
 
@@ -301,7 +301,36 @@ def main():
         engine = "xelatex" if re.search(
             r'\\usepackage[^{]*\{(fontspec|ctex|xeCJK|polyglossia)', main_text) \
             else "pdflatex"
-    local_ok = bool(shutil.which(engine, path=env["PATH"]))
+    # 引擎探测：PATH 优先；再探常见安装目录（评测镜像常把 TeX 装在标准位置
+    # 但不一定进 PATH），找到则临时 prepend 并在清单记录 engine_path。
+    engine_path = shutil.which(engine, path=env["PATH"])
+    probed_dir = None
+    if not engine_path:
+        candidates = []
+        if os.name == "nt":
+            candidates += glob.glob(r"C:\texlive\2*\bin\windows")
+            candidates += glob.glob(r"C:\texlive\2*\bin\win32")
+            candidates += glob.glob(
+                r"C:\Program Files\MiKTeX*\miktex\bin\x64")
+            candidates += glob.glob(
+                r"C:\Program Files (x86)\MiKTeX*\miktex\bin")
+            candidates += glob.glob(
+                os.path.expanduser(r"~\AppData\Local\Programs\MiKTeX*"
+                                   r"\miktex\bin\x64"))
+            candidates += glob.glob(
+                os.path.expanduser(r"~\AppData\Local\TinyTeX\bin\windows"))
+        else:
+            candidates += glob.glob("/usr/local/texlive/2*/bin/*")
+            candidates += glob.glob("/opt/texlive/2*/bin/*")
+            candidates += glob.glob("/Library/TeX/texbin")
+        for d in candidates:
+            if os.path.isdir(d) and shutil.which(engine, path=d):
+                env["PATH"] = os.path.abspath(d) + os.pathsep \
+                    + env.get("PATH", "")
+                engine_path = shutil.which(engine, path=env["PATH"])
+                probed_dir = d
+                break
+    local_ok = bool(engine_path)
     if args.backend == "local" and not local_ok:
         print("FATAL: 找不到编译器 %s。请安装 TeX 发行版并用 --engine-dir "
               "指定其 bin 目录（评測环境的 latex-compiler 工具一般已在 PATH）"
@@ -445,6 +474,7 @@ def main():
     manifest = {
         "engine": engine,
         "backend": backend,
+        "engine_path": probed_dir,
         "remote_service": args.remote_url if backend == "remote" else None,
         "engine_version": engver if backend == "remote"
         else engine_version(engine, env),

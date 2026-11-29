@@ -9,12 +9,15 @@
                 "venue": "...", "doi": "...", "text": "摘要或摘录原文（转述的证据来源）"}]
   },
   "draft": {
-    "background": [{"text": "背景句", "citations": ["key"], "note": "为什么引这篇"}],
+    "background": [{"text": "背景句", "citations": ["key"],
+                     "move": "问题|应对|对象|矛盾（该句在收窄逻辑链中的职能，check 校验顺序）",
+                     "note": "为什么引这篇"}],
     "related_work": {"groups": [{
       "dimension": "分组维度（问题/方法路线/技术路线）",
+      "topic": "主题句：该组工作共同回答的问题（置于组段之首）",
       "works": [{"key": "...", "claim": "对该工作的转述句",
                   "evidence": {"quote": "该文献 text 中的逐字句子"}}],
-      "comparison": "同维度比较句（取舍、适用条件、局限）"
+      "comparison": "同维度比较句：先答'这些工作合起来确立了什么'，再答'还缺什么'（缺口通向研究空白）"
     }]},
     "gap": [{"statement": "空白句", "derived_from": ["key1", "key2"],
               "basis": "从哪些已引工作的什么缺口推出",

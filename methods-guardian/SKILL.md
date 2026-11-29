@@ -11,13 +11,17 @@ description: 把散落的实验材料（配置、日志、代码、实验记录�
 - 你（Agent）只亲手写两个文件：**`draft.json`**（声明+证据，通常 <8KB）和 **`prose.md`**（章节正文）。台账、溯源表、复现清单、待确认清单全部由脚本生成。
 - 脚本输出（inventory.json、check_report.json）**只看统计与错误行**，不要整体 cat 大文件；用文件路径+行号回查原材料。
 - 不要通读全部大材料文件：先跑 scan_materials 看台账摘要，再按台账行号定点打开材料。
-- 每完成一个阶段立即落盘（draft → check → prose → assemble），保证中断时也有可交付的部分结果。
+- 每完成一个阶段立即落盘（**先 prose 完整初稿** → draft+check → assemble），保证中断时也有可交付的部分结果。
 
 ## 适用场景
 
 输入是一个材料目录（配置文件、实验日志、代码、实验记录、数据文件）加任务要求，输出是结构化、可复核的方法与实验章节。覆盖六类要素：方法步骤 steps、实验设置 setup、参数 params、数据集与材料 data、对照实验 baselines、可复现性与限制 repro。
 
-## 工作流程（四步，每步落盘）
+## 工作流程（每步落盘，交付物优先）
+
+### 第 0 步：读输入契约
+
+读 `/input/case.json` 与 `task.md`：记录 `case_id`、任务要求、以及**输出契约**（case.json 中的 `output_contract`/`output_fields`/`outputs` 等字段声明——有什么算什么）。全部产物落 `/app/output`；`result.json` 必须含 `case_id` 和契约声明的每个字段（第 4 步脚本校验，缺字段会在 result 里显式标 `contract.missing`，尽量别缺）。
 
 ### 第 1 步：机器建台账（外部分母）
 
@@ -27,36 +31,31 @@ python scripts/scan_materials.py --materials <材料目录> --out work/inventory
 
 阅读 stdout 摘要（文件数、台账条数、版本、种子、**冲突列表**）。台账 tier A（配置/日志/代码中的键值参数、版本、种子）是覆盖率检查的分母——每一条最终都必须被正文引用或显式说明不用，不允许悄悄漏掉。
 
-### 第 2 步：按台账定点读材料，写 draft.json
+### 第 2 步：先写完整章节 prose.md（交付物优先）
 
-契约见 `assets/draft_schema.json`。规则：
+按台账行号定点读材料，**先写出一版完整的章节正文**——即使个别处还不确定，也先写满六类要素（步骤/设置/参数/数据/对照/复现与限制，子项见 `assets/element_checklist.json`）。要求：
 
-- 正文要写的**每个数字**都登记一条 claim：`number` + `evidence`（source_file 中的**逐字**片段，不得转述）+ `chapter_span`（正文中将包含该数字的逐字片段）。
-- 台账 tier A 每条：要么被某条 claim 以 `registry_id` 引用（取值必须与台账一致），要么进 `unused_registry` 附理由。
-- 台账报告的每个冲突（同名参数不同取值）：`conflict_resolution` 里裁定取哪个值并说明依据；无法裁定就 `"choice": "gap"` 并登记一个 gap 交作者确认。**禁止自行猜测后静默采用。**
-- 材料不足、信息缺失、需作者确认的一律登记 `gaps`；六类要素在 `element_coverage` 中逐个声明 `present` 或关联 gap——材料没有就如实报缺口，**禁止为凑齐要素编造内容**。
-
-```bash
-python scripts/check_chapter.py --materials <材料目录> --inventory work/inventory.json \
-  --draft work/draft.json --stage draft --out work/check_report.json
-```
-
-全部 ERROR 清零后再进入下一步。
-
-### 第 3 步：写章节正文 prose.md
-
-按 `assets/element_checklist.json` 的子项组织正文（步骤/设置/参数/数据/对照/复现与限制）。要求：
-
-- 正文中的**每个数字**都必须落在某条 claim 的 `chapter_span` 内（脚本逐个审计，无来源数字直接报错）。不要写任何材料之外的数值。
-- 每个 gap 在正文相应位置以 `【待作者确认 G1：…】` 标注。
-- 限制条件写具体失效场景（如"该流程仅验证过碱性电解液，酸性体系中的适用性未验证"），不写套话。
-- 中文写作时用中文专业语域：电解水（而非"电催化水分解"这类直译）、碱式碳酸钴（而非"碳酸钴氢氧化物"）等；证据强度分级用动词：已验证用"表明"，初步结果用"初步表明"，前景用"有望"。
+- 正文每个数字只来自材料（台账条目或文档记录），不要写材料之外的数值。
 - 步骤按序写清每步的输入、操作、输出与判断条件，不把多步操作压成一句。
+- 材料里查不到的信息，先在台账和材料里**换关键词再查一遍**（如"扫描速率/scan rate/扫速"）——确认真没有，才在正文标注 `【待作者确认 G1：…】`（编号连续）。**gap 是挖尽材料后的最后手段，不是省略查找的捷径。**
+- 限制条件写具体失效场景（如"该流程仅验证过碱性电解液"），不写套话。
+- 中文用专业语域：电解水（而非"电催化水分解"这类直译）、碱式碳酸钴（而非"碳酸钴氢氧化物"）；证据分级动词：已验证"表明"、初步"初步表明"、前景"有望"。
+
+### 第 3 步：回写声明稿 draft.json，机器核验
+
+契约见 `assets/draft_schema.json`。从已写好的正文倒查登记：
+
+- 正文里的**每个数字**登记一条 claim：`number` + `evidence`（source_file 中的**逐字**片段）+ `chapter_span`（正文中包含该数字的逐字片段，脚本验证它真的在 prose.md 里）。
+- 台账 tier A 每条：要么被某条 claim 以 `registry_id` 引用（取值必须与台账一致），要么进 `unused_registry` 附理由。
+- 台账报告的每个冲突：`conflict_resolution` 裁定取值并说明依据；无法裁定就 `"choice": "gap"` 登记 gap 交作者确认。**禁止自行猜测后静默采用。**
+- 六类要素在 `element_coverage` 逐个声明 `present` 或关联 gap——材料没有就如实报缺口，**禁止为凑齐要素编造内容**。
 
 ```bash
 python scripts/check_chapter.py --materials <材料目录> --inventory work/inventory.json \
   --draft work/draft.json --stage final --prose work/prose.md --out work/check_report.json
 ```
+
+脚本会逐条核验证据、审计正文每个数字（无来源数字报错）、核对 gap 标注。**ERROR 全部修到 0** 再进下一步；修改只动 prose.md 或 draft.json，然后重跑本命令。
 
 ### 第 3.5 步（默认不做图，该做才做）：技术路线图
 
@@ -75,13 +74,15 @@ python scripts/make_flowchart.py --flow work/flow.json --out /app/output/route.s
 
 ### 第 4 步：组装成稿与结构化结果
 
+先写 `work/contract_fill.json`：以第 0 步读到的契约字段名为键、交付内容摘要或文件路径为值（case.json 没声明契约时，用默认三键：`目标产物`、`事实与来源映射`、`版本与边界`）。然后：
+
 ```bash
 python scripts/assemble_chapter.py --draft work/draft.json --prose work/prose.md \
   --inventory work/inventory.json --check work/check_report.json \
-  --case /input/case.json --outdir /app/output
+  --case /input/case.json --contract-fill work/contract_fill.json --outdir /app/output
 ```
 
-产出 `chapter.md`（正文 + 附表A 参数溯源表 + 附录B 复现清单 + 附录C 待作者确认）与 `result.json`（case_id、status、统计、来源、不确定性）。有未解决 gap 时 status 为 `partial`——这是诚实状态，不要为显示 complete 而删 gap。
+产出 `chapter.md`（正文 + 附表A 参数溯源表 + 附录B 复现清单 + 附录C 待作者确认）与 `result.json`（case_id、status、契约字段镜像、统计、来源、不确定性）。有未解决 gap 时 status 为 `partial`——这是诚实状态，不要为显示 complete 而删 gap；但也别把能从材料里查到的事推成 gap（回到第 2 步要求）。
 
 ## 输出契约
 

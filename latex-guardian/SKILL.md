@@ -97,7 +97,7 @@ python /skills/weekly-skill/scripts/tex_check.py --project <工程目录> --main
 
 ## 最小示例
 
-`example/project/` 是含 3 处典型错误（\celsius 未定义、缺 booktabs、fig:sem 无 label）的最小工程，`example/expected_report.json` 为 tex_lint 诊断报告示意（**仅说明接口，非正式案例结果**）：不编译即可全部定位。修复流程见 README。
+`example/project/` 是含 3 处典型错误（\qty 无 siunitx、\toprule 无 booktabs、fig:sem 无 label）的最小工程，`example/expected_report.json` 为 tex_lint 诊断报告示意（**仅说明接口，非正式案例结果**）：不编译即可全部定位。修复流程见 README。
 
 ## 已验证能力
 

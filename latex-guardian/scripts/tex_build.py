@@ -195,8 +195,8 @@ def http_post_multipart(url, fields, timeout=300):
     except urllib.error.HTTPError as e:
         return e.code, e.read()
     except (urllib.error.URLError, OSError) as e:
-        print("FATAL: 远程编译服务不可达: %s" % e)
-        sys.exit(2)
+        # 不可达不直接退出：返回状态 0，由调用方写出诚实的失败报告
+        return 0, ("远程编译服务不可达: %s" % e).encode("utf-8")
 
 
 def collect_project_files(root, main_rel, build_dirname):
@@ -327,6 +327,48 @@ def main():
     if backend == "remote":
         status, log_bytes, secs = remote_compile(
             root, main_rel, engine, args.remote_url, "log", args.build_dir)
+        if status != 200:
+            # 后端失败（不可达或 HTTP 错误）：如实记录，绝不解析错误页面
+            # 冒充日志，更不假装编译成功。报告与清单照常落盘，便于复核。
+            err_msg = ("远程编译服务返回 HTTP %d" % status if status
+                       else log_bytes.decode("utf-8", "replace")[:200])
+            rep = {"errors": [{"class": "remote_backend_error",
+                               "message": err_msg,
+                               "file": None, "line": None, "line_text": "",
+                               "guide": "网络或公共服务不可用：可稍后重试，"
+                                        "或用 --backend local + --engine-dir "
+                                        "指定本地 TeX；禁止假装编译成功。"}],
+                   "warnings": [], "undefined_refs": [],
+                   "undefined_citations": [], "packages": [],
+                   "overfull_boxes": 0, "pdf": None, "need_rerun": False}
+            passes.append({"n": 1,
+                           "cmd": "latexcgi POST engine=%s return=log"
+                                  % engine,
+                           "exit": 1, "seconds": secs, "backend": "remote",
+                           "url": args.remote_url})
+            report = {"project": root, "main": main_rel, "engine": engine,
+                      "backend": backend, "bib_mode": bib_mode,
+                      "passes": passes, "converged": False, **rep}
+            manifest = {"engine": engine, "backend": backend,
+                        "remote_service": args.remote_url,
+                        "engine_version": "unknown（后端失败，未取得日志）",
+                        "commands": [p["cmd"] for p in passes],
+                        "passes_total": len(passes), "bib_mode": bib_mode,
+                        "packages": [], "pdf": None,
+                        "note": "远程后端失败，未产生构建；此为环境状态记录，"
+                                "非编译结果。"}
+            outdir = os.path.dirname(os.path.abspath(args.out)) \
+                if args.out else build
+            os.makedirs(outdir, exist_ok=True)
+            if args.out:
+                with open(args.out, "w", encoding="utf-8") as f:
+                    json.dump(report, f, ensure_ascii=False, indent=1)
+            with open(os.path.join(outdir, "manifest.json"), "w",
+                      encoding="utf-8") as f:
+                json.dump(manifest, f, ensure_ascii=False, indent=1)
+            print("FATAL: 远程编译后端失败（%s）。失败报告已落盘；"
+                  "禁止假装编译成功。" % err_msg)
+            sys.exit(2)
         final_log = log_bytes.decode("utf-8", "replace")
         with open(os.path.join(build, main_base + ".log"), "w",
                   encoding="utf-8") as f:

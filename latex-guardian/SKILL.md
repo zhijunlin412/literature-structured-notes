@@ -18,6 +18,10 @@ description: LaTeX 写作与编译的编译-诊断-交付闭环。机器先识�
 
 ## 工作流程（四步，修复循环在第 2-3 步之间）
 
+### 第 0 步：读输入契约
+
+读 `/input/case.json` 与 `task.md`：记录 `case_id`、任务要求、**输出契约**（case.json 中的 `output_contract`/`output_fields`/`outputs` 等字段声明）。全部产物落 `/app/output`；`result.json` 必须含 `case_id` 和契约声明的每个字段（第 4 步脚本校验，缺字段会在 result 里显式标 `contract.missing`，尽量别缺）。同时确认：任务给的工程目录在哪、目标模板/期刊是什么。
+
 ### 第 1 步：识别工程结构
 
 ```bash
@@ -54,9 +58,12 @@ python scripts/tex_build.py --project <工程目录> --out work/build_report.jso
 
 ### 第 4 步：交付门禁与结果
 
+先写 `work/contract_fill.json`：以第 0 步读到的契约字段名为键、交付内容摘要或文件路径为值（case.json 没声明契约时，用默认三键：`目标产物`、`事实与来源映射`、`版本与边界`）。然后：
+
 ```bash
 python scripts/tex_check.py --project <工程目录> --main <主文件> \
   --report work/build_report.json --case /input/case.json \
+  --contract-fill work/contract_fill.json \
   --changes work/changes.json --require title,author --outdir /app/output
 ```
 

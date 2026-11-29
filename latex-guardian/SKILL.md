@@ -76,7 +76,8 @@ python scripts/tex_check.py --project <工程目录> --main <主文件> \
 
 ## 异常处理
 
-- 找不到编译器：默认自动切远程公共服务并在清单标注；`--backend local` 下找不到则 exit 2 并提示安装；**禁止假装编译成功**——没有 PDF 就没有 PDF，status 记 failed 并说明。
+- 找不到编译器：默认自动切远程公共服务并在清单标注；`--backend local` 下找不到则 exit 2 并提示安装（评测环境声明了 `latex-compiler` 工具，先确认其编译器是否已在 PATH 或可用 `--engine-dir` 指定）；**禁止假装编译成功**——没有 PDF 就没有 PDF，status 记 failed 并说明。
+- 远程后端不可达或返回 HTTP 错误：tex_build 会写出如实记录失败的 build_report.json 与 manifest.json 后 exit 2——**禁止把错误页面当日志解析、禁止假装编译成功**；可稍后重试或改用本地 TeX。
 - 中文文档用 pdflatex 报一堆 "Unicode character … not set up"：taxonomy 归类 `unicode_char`，指引改用 ctexart/xeCJK + xelatex（tex_scan 的 engine_hint 会提前提示）。
 - 报错级联（一个错引出几十条）：按报告顺序修最上面的根因，重跑后级联通常消失；不要逐条硬改下游错误。
 - bibtex/biber 报错：看报告 bibtex 轮的 note（.blg 摘要），多为 .bib 语法问题（缺逗号/花括号不配平）。

@@ -22,6 +22,20 @@ def load_json(path, label):
         sys.exit(2)
 
 
+def contract_fields(case):
+    """从 case.json 提取输出契约字段名；无声明时用任务默认三键。"""
+    contract = (case.get("output_contract") or case.get("output_fields")
+                or case.get("outputs") or [])
+    if isinstance(contract, dict):
+        fields = list(contract.keys())
+    elif isinstance(contract, list):
+        fields = [f.get("name") if isinstance(f, dict) else str(f)
+                  for f in contract]
+    else:
+        fields = []
+    return fields or ["目标产物", "事实与来源映射", "版本与边界"]
+
+
 def pdf_text_has_qq(pdf_path):
     pdftotext = shutil.which("pdftotext")
     if not pdftotext or not os.path.isfile(pdf_path):
@@ -42,6 +56,8 @@ def main():
     ap.add_argument("--report", required=True, help="tex_build 的报告 json")
     ap.add_argument("--build-dir", default="build")
     ap.add_argument("--case", default=None)
+    ap.add_argument("--contract-fill", default=None,
+                    help="Agent 填写的契约字段值 json（字段名→内容/路径）")
     ap.add_argument("--changes", default=None,
                     help="修改记录 json（Agent 写：[{file, before, after, reason}]）")
     ap.add_argument("--require", default="title,author",
@@ -52,6 +68,7 @@ def main():
     root = os.path.abspath(args.project)
     report = load_json(args.report, "编译报告")
     case_id = "unknown"
+    case = {}
     if args.case:
         case = load_json(args.case, "case.json")
         case_id = case.get("case_id") or case.get("id") or "unknown"
@@ -138,6 +155,19 @@ def main():
         "change_records": changes,
         "limitations": "仅保证在本清单记录的引擎/宏包版本下构建通过；"
                        "更换发行版或模板版本需重新验证。"}
+    # 输出契约镜像：case.json 声明的字段必须出现在 result.json
+    fields = contract_fields(case)
+    fill = {}
+    if args.contract_fill:
+        fill = load_json(args.contract_fill, "contract_fill.json")
+    missing = [f for f in fields if f not in fill]
+    for f in fields:
+        if f in fill:
+            result[f] = fill[f]
+    result["contract"] = {"fields": fields, "missing": missing}
+    if missing:
+        print("WARNING: 契约字段未填写（已标注 contract.missing）: %s"
+              % ", ".join(missing))
     out = os.path.join(args.outdir, "result.json")
     with open(out, "w", encoding="utf-8") as f:
         json.dump(result, f, ensure_ascii=False, indent=1)

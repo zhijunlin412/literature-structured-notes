@@ -102,6 +102,6 @@ python /skills/weekly-skill/scripts/tex_check.py --project <工程目录> --main
 ## 已验证能力
 
 - 静态诊断（无需任何 TeX 环境）：\toprule→booktabs、\qty→siunitx 等命令-宏包缺失（对照表按 siunitx v3 等现行版本维护），未解析 \ref/\cite（含多文件工程、.bib 键大小写敏感）、环境不配平、$ 定界未闭合、缺图片/缺 .bib、中文无 ctex 支撑（注释里的中文不误报）、必填项为空，全部定位到 文件:行号；verbatim/lstlisting 内容不误报；注释掉的 \usepackage 不算已加载。
-- 真实演示（TeX Live 2026，texlive.net 公共服务）：含 4 处注入错误的化学稿件工程，lint 先行定位，修复后编译 converged、0 错误、引用真实解析（Suen et al., Chem. Soc. Rev. 2017, DOI 10.1039/c6cs00328a），门禁全过（pdftotext 真实抽取无 "??"）。
+- 真实演示（TeX Live 2026，texlive.net 公共服务）：含 4 处注入错误的英文化学稿件，lint 先行定位，修复后编译 converged、0 错误、引用真实解析（Suen et al., Chem. Soc. Rev. 2017, DOI 10.1039/c6cs00328a），门禁全过（pdftotext 真实抽取无 "??"）。**中文工程（ctexart + xelatex）全流程同样验证通过**：lint 提前检出 cjk_without_support 并指引换 ctexart，tex_build 依 ctex 文档类/中文内容自动选 xelatex，修复后 converged、0 错误、中文字体真实嵌入（FandolSong/FandolKai 子集 + ToUnicode）。
 - 编译诊断：服务端 batchmode 只报首错的问题用 `\nonstopmode` 包装器解决，一次运行暴露全部错误且行号指向真实源文件；错误分类表 12 类（assets/error_taxonomy.json）。
 - 破坏测试：缺宏包/数学错误/环境不配平/label 拼错/cite 键拼错均正确归类；无编译器（--backend local）、目录不存在、无主文件均 exit 2 干净失败；远程不可达写出诚实失败报告。

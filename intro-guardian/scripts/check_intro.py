@@ -57,6 +57,8 @@ def main():
     ap.add_argument("--library", required=True)
     ap.add_argument("--phrases", required=True)
     ap.add_argument("--zh-phrasing", help="可选：中文语境用词规范（直译腔检测）")
+    ap.add_argument("--en-phrasing", help="可选：英文学术语域（口语/缩写检测）")
+    ap.add_argument("--wording", help="可选：科学用词精确性（性能形容词定量支撑/绝对化断言）")
     ap.add_argument("--out", required=True)
     a = ap.parse_args()
 
@@ -97,9 +99,26 @@ def main():
     if not isinstance(related_work, dict):
         related_work = {}
 
+    # 形状清洗：内层元素必须是 dict，否则丢弃并记 warning（报错不崩，绝不抛 AttributeError）
+    def dict_items(x, label):
+        if not isinstance(x, list):
+            if x not in (None, {}):
+                warnings.append(f"{label} 不是数组，已按空处理")
+            return []
+        ok = [e for e in x if isinstance(e, dict)]
+        if len(ok) != len(x):
+            warnings.append(f"{label} 中有 {len(x) - len(ok)} 个非对象元素，已忽略")
+        return ok
+    bg_items = dict_items(draft.get("background"), "background")
+    gap_items = dict_items(draft.get("gap"), "gap")
+    contrib_items = dict_items(draft.get("contributions"), "contributions")
+    groups = dict_items(related_work.get("groups"), "related_work.groups")
+    for g in groups:
+        g["works"] = dict_items(g.get("works"), f"分组 '{g.get('dimension','?')}' 的 works")
+
     # 1. 转述逐字绑定（位置绑定：必须在被引那一篇里）
     used_keys = set()
-    for g in related_work.get("groups", []):
+    for g in groups:
         for w in g.get("works", []):
             key = w.get("key")
             used_keys.add(key)
@@ -121,18 +140,18 @@ def main():
             if re.search(p, sentence, re.I):
                 return p
         return None
-    for item in (draft.get("background") or []):
+    for item in bg_items:
         used_keys.update(item.get("citations", []))
         hit = boilerplate_hit(item.get("text", ""))
         if hit and not item.get("citations"):
             errors.append(f"背景句命中空话 '{hit}' 且同句无引用：'{item.get('text','')[:50]}…'（换具体脉络或补引用）")
-    for g in (draft.get("gap") or []):
+    for g in gap_items:
         hit = boilerplate_hit(g.get("statement", ""))
         if hit and not g.get("derived_from"):
             errors.append(f"空白句命中空话 '{hit}' 且无推导来源：'{g.get('statement','')[:50]}…'")
 
     # 3. 空白推导
-    for g in (draft.get("gap") or []):
+    for g in gap_items:
         st = g.get("status", "derived")
         src = g.get("derived_from", [])
         if st == "derived" and not src:
@@ -145,7 +164,7 @@ def main():
             warnings.append(f"空白 status '{st}' 未知，应为 derived 或 author_judgment")
 
     # 4. 贡献核对（数字必须能在锚点或显式引用的文献中找到——位置绑定）
-    for c in (draft.get("contributions") or []):
+    for c in contrib_items:
         aid = c.get("anchor")
         allowed = set()
         if aid not in anchors:
@@ -170,7 +189,7 @@ def main():
             warnings.append(f"文献 {k} 未被任何背景/分组/空白引用（确认是遗漏还是确实不需要）")
 
     # 6. 分组质量
-    groups = related_work.get("groups", [])
+    groups = groups  # 已形状清洗
     if not groups:
         errors.append("related_work.groups 为空：相关工作必须按维度分组，不接受逐篇罗列")
     for g in groups:
@@ -179,13 +198,102 @@ def main():
         if not (g.get("comparison") or "").strip():
             warnings.append(f"分组 '{g.get('dimension','?')}' 缺 comparison 比较句（同维度取舍/适用条件/局限）")
 
-    # 7. 中文学术语域检测（通用直译腔 + 学科领域词表；warning 级）
+    # 6b. 逻辑链检查（warning 级）：背景按"问题→应对→对象→矛盾"收窄；每组有主题句
+    MOVE_ORDER = ["问题", "应对", "对象", "矛盾"]
+    MOVE_ALIAS = {"problem": "问题", "issue": "问题",
+                  "response": "应对", "approach": "应对", "solution": "应对",
+                  "object": "对象", "subject": "对象", "materials": "对象",
+                  "tension": "矛盾", "conflict": "矛盾", "challenge": "矛盾", "gap": "矛盾"}
+    bg = bg_items
+    moves = [MOVE_ALIAS.get((item.get("move") or "").strip().lower(),
+                            (item.get("move") or "")) for item in bg]
+    if bg and not any(moves):
+        warnings.append("背景句未标 move（问题/应对/对象/矛盾）：背景段须按收窄逻辑链组织，每句声明其逻辑职能")
+    elif any(moves):
+        bad = [m for m in moves if m and m not in MOVE_ORDER]
+        if bad:
+            warnings.append(f"背景 move 取值非法：{bad}（应为 问题/应对/对象/矛盾）")
+        idxs = [MOVE_ORDER.index(m) for m in moves if m in MOVE_ORDER]
+        if idxs != sorted(idxs):
+            warnings.append(f"背景段逻辑链乱序（move 序列 {moves}）：应按'问题→应对→对象→矛盾'逐层收窄")
+    for g in groups:
+        if not (g.get("topic") or "").strip():
+            warnings.append(f"分组 '{g.get('dimension','?')}' 缺 topic 主题句：组段首句须点明该组工作共同回答的问题")
+
+    # 7a. 标点与语种一致性（warning 级）：
+    #   中文句中 CJK 字符之间夹半角标点（, ; : ( )）→ 中文成稿应全角；
+    #   纯英文句中出现全角标点（，。；：（）％）→ 英文成稿应半角
+    CJK = r"一-鿿"
+    def iter_prose():
+        for item in bg_items:
+            yield "background", item.get("text", "")
+        for g in groups:
+            for w in g.get("works", []):
+                yield "related_work", w.get("claim", "")
+            yield "comparison", g.get("comparison", "")
+        for g in gap_items:
+            yield "gap", g.get("statement", "")
+        for c in contrib_items:
+            yield "contributions", c.get("statement", "")
+    zh_half = [(re.compile(r"[%s],[%s]" % (CJK, CJK)), "半角逗号"),
+               (re.compile(r"[%s];[%s]" % (CJK, CJK)), "半角分号"),
+               (re.compile(r"[%s]:[%s]" % (CJK, CJK)), "半角冒号"),
+               (re.compile(r"[%s]\(|\)[%s]" % (CJK, CJK)), "半角括号")]
+    en_full = re.compile(r"[，。；：（）％]")
+    for where, s in iter_prose():
+        if not s:
+            continue
+        if re.search(r"[%s]" % CJK, s):
+            for rx, label in zh_half:
+                if rx.search(s):
+                    warnings.append(f"标点一致性（{where}）：中文字符之间出现{label}：'{s[:40]}…'（中文成稿应使用全角标点）")
+        else:
+            m = en_full.search(s)
+            if m:
+                warnings.append(f"标点一致性（{where}）：英文句中出现全角标点 '{m.group(0)}'：'{s[:40]}…'（英文成稿应使用半角标点）")
+
+    # 7b. 英文学术语域（仅对无中文字符的文本；warning 级）
+    if a.en_phrasing:
+        ep = load_json_or_fatal(a.en_phrasing, "英文语域词表")
+        if not isinstance(ep, dict):
+            ep = {}
+        for t in (ep.get("informal_terms") or []):
+            lit = (t.get("literal") or "").strip()
+            if not lit:
+                continue
+            rx = re.compile(r"\b" + re.escape(lit) + r"\b", re.I)
+            hit_where = [where for where, s in iter_prose()
+                         if s and not re.search(r"[%s]" % CJK, s) and rx.search(s)]
+            if hit_where:
+                warnings.append(f"英文语域 '{lit}'（出现于 {', '.join(sorted(set(hit_where)))}）：建议 {t.get('preferred','')}（{t.get('note','')}）")
+
+    # 7d. 科学用词精确性（warning 级）：
+    #   性能形容词同句无数字 → 缺定量支撑；绝对化/首创断言 → 需可核验证据
+    if a.wording:
+        wd = load_json_or_fatal(a.wording, "科学用词词表")
+        if not isinstance(wd, dict):
+            wd = {}
+        perf = wd.get("performance_adjectives") or {}
+        abso = wd.get("absolute_claims") or {}
+        for where, s in iter_prose():
+            if not s:
+                continue
+            is_zh_text = bool(re.search(r"[%s]" % CJK, s))
+            lang = "zh" if is_zh_text else "en"
+            for t in (perf.get(lang) or []):
+                if re.search(re.escape(t), s, re.I) and not re.search(r"\d", s):
+                    warnings.append(f"科学用词（{where}）：性能形容词 '{t}' 同句无定量数据：'{s[:40]}…'（补数字或改中性表述）")
+            for t in (abso.get(lang) or []):
+                if re.search(t if lang == "zh" else re.escape(t), s, re.I):
+                    warnings.append(f"科学用词（{where}）：绝对化/首创断言 '{t}'：'{s[:40]}…'（首创性声明须有材料依据，否则改为限定表述）")
+
+    # 7c. 中文学术语域检测（通用直译腔 + 学科领域词表；warning 级）
     if a.zh_phrasing:
         zp = load_json_or_fatal(a.zh_phrasing, "中文语域词表")
         if not isinstance(zp, dict):
             zp = {}
-        all_text = json.dumps([draft.get("background", []), related_work,
-                               draft.get("gap", []), draft.get("contributions", [])], ensure_ascii=False)
+        all_text = json.dumps([bg_items, related_work,
+                               gap_items, contrib_items], ensure_ascii=False)
         term_lists = [zp.get("general", {}).get("literal_terms", [])]
         for dom, terms in zp.get("domains", {}).items():
             if not dom.startswith("_"):
@@ -199,8 +307,8 @@ def main():
     rep = {"status": "fail" if errors else ("pass_with_warnings" if warnings else "pass"),
            "errors": errors, "warnings": warnings,
            "summary": {"groups": len(groups), "works_used": len(used_keys),
-                       "works_total": len(works), "gaps": len(draft.get("gap") or []),
-                       "contributions": len(draft.get("contributions") or [])}}
+                       "works_total": len(works), "gaps": len(gap_items),
+                       "contributions": len(contrib_items)}}
     with open(a.out, "w", encoding="utf-8") as f:
         json.dump(rep, f, ensure_ascii=False, indent=2)
     print(f"check: {rep['status']}（error {len(errors)} / warning {len(warnings)}）")

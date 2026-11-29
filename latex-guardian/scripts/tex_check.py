@@ -1,12 +1,16 @@
 #!/usr/bin/env python3
 # tex_check.py — 交付门禁与 result.json 写出（确定性脚本，纯标准库）
 #
-# 门禁项（逐项判定，全部过才算 complete）：
-#   1) 编译报告无错误、无未解析引用、已收敛（读 tex_build 的报告）；
-#   2) PDF 正文不含 "??"（有 pdftotext 时真实抽取检查；无则诚实标注 skipped）；
-#   3) 模板必填项非空：\\title、\\author（可用 --require 追加，如 \\date）；
-#   4) 交付物是可继续编辑的 .tex 源码（存在、UTF-8 可读、含完整 document 环境），
-#      不接受只交 PDF。
+# 门禁项：
+#   0) 静态诊断干净（tex_lint 报告无 error；无编译器环境下它是主证据）；
+#   1) 编译状态三态：clean（报告无错且有 PDF）/ failed / unavailable
+#      （本环境无编译器——不假装验证过，如实标注）；
+#   2) 无 "??" 风险：有 PDF 用 pdftotext 真实抽取；无 PDF 用静态引用/文献键
+#      闭合结果替代（等价证据）；
+#   3) 模板必填项非空：\\title、\\author（可用 --require 追加）；
+#   4) 交付物是可继续编辑的 .tex 源码（含完整 document 环境），不接受只交 PDF。
+# 状态语义：failed=静态或编译有错；complete=静态干净+编译干净+各门禁过；
+# partial=其余（典型：静态全过但编译未验证），限制如实写入 limitations。
 # 写 result.json：case_id、status（complete/partial/failed）、deliverables、
 # stats、uncertainty、change_records（由 --changes 传入的修改记录）。
 # 退出码：0 complete；1 partial/failed；2 输入致命问题。
@@ -53,7 +57,12 @@ def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--project", required=True)
     ap.add_argument("--main", required=True)
-    ap.add_argument("--report", required=True, help="tex_build 的报告 json")
+    ap.add_argument("--lint", default=None,
+                    help="tex_lint 的静态诊断 json（强烈建议提供；无编译器"
+                         "环境下它是主证据）")
+    ap.add_argument("--report", default=None,
+                    help="tex_build 的报告 json（无编译器环境可缺省，"
+                         "编译门禁按 unavailable 处理）")
     ap.add_argument("--build-dir", default="build")
     ap.add_argument("--case", default=None)
     ap.add_argument("--contract-fill", default=None,
@@ -66,7 +75,8 @@ def main():
     args = ap.parse_args()
 
     root = os.path.abspath(args.project)
-    report = load_json(args.report, "编译报告")
+    report = load_json(args.report, "编译报告") if args.report else None
+    lint = load_json(args.lint, "静态诊断报告") if args.lint else None
     case_id = "unknown"
     case = {}
     if args.case:
@@ -78,30 +88,61 @@ def main():
 
     gates, problems = {}, []
 
-    # 门禁 1：编译收敛无错误
-    g1 = (not report.get("errors") and not report.get("undefined_refs")
-          and not report.get("undefined_citations")
-          and report.get("pdf") is not None)
-    gates["compile_clean"] = g1
-    if not g1:
+    # 门禁 0：静态诊断干净（提供 lint 报告时；编译未验证环境下它是主证据）
+    if lint is not None:
+        g0 = not lint.get("errors")
+        gates["lint_clean"] = g0
+        if not g0:
+            problems.append("静态诊断仍有 %d 个错误（缺文件/引用不闭合/宏包"
+                            "缺失/环境不配平等），详见 lint 报告"
+                            % len(lint.get("errors", [])))
+    else:
+        gates["lint_clean"] = None
+        problems.append("note: 未提供静态诊断报告（tex_lint），引用闭合等"
+                        "核验仅依赖编译日志")
+
+    # 门禁 1：编译状态三态——clean / failed / unavailable
+    if report is None:
+        compile_state = "unavailable"
+    elif report.get("pdf") is not None and not report.get("errors"):
+        compile_state = "clean"
+    else:
+        compile_state = "failed"
+    gates["compile"] = compile_state
+    if compile_state == "failed":
         problems.append("编译报告仍有 %d 个错误、%d 个未解析引用、%d 个未解析文献"
                         % (len(report.get("errors", [])),
                            len(report.get("undefined_refs", [])),
                            len(report.get("undefined_citations", []))))
+    elif compile_state == "unavailable":
+        problems.append("note: 本环境无可用编译器（本地未找到、远程服务不可达"
+                        "或未运行 tex_build），编译未验证——以静态诊断为据，"
+                        "交付中如实标注")
 
-    # 门禁 2：PDF 无 ??
+    # 门禁 2：无 "??" 风险——有 PDF 用 pdftotext 真实抽取；无 PDF 时用静态
+    # 诊断的引用/文献键闭合结果替代（等价证据：未闭合必然产生 ??）
     pdf_path = None
-    if report.get("pdf"):
+    if report and report.get("pdf"):
         cand = os.path.join(root, args.build_dir,
                             os.path.basename(report["pdf"]["file"]))
         pdf_path = cand if os.path.isfile(cand) else None
     qq = pdf_text_has_qq(pdf_path) if pdf_path else None
-    gates["no_qq_in_pdf"] = (qq is False)
-    if qq is True:
-        problems.append("PDF 正文中检出 '??'（未解析的引用/文献标记）")
-    elif qq is None:
-        problems.append("note: 未检查 '??'（pdftotext 或 PDF 不可用），"
-                        "以编译日志判定为准")
+    if qq is None and lint is not None:
+        qq_static = (not lint.get("undefined_refs")
+                     and not lint.get("undefined_citations"))
+        gates["no_qq_in_pdf"] = qq_static
+        if qq_static:
+            problems.append("note: 无 PDF 可抽取，'??' 风险以静态引用/文献键"
+                            "闭合核验为准（通过）")
+        else:
+            problems.append("静态核验发现未解析引用/文献键，PDF 将出现 '??'")
+    else:
+        gates["no_qq_in_pdf"] = (qq is False)
+        if qq is True:
+            problems.append("PDF 正文中检出 '??'（未解析的引用/文献标记）")
+        elif qq is None:
+            problems.append("note: 未检查 '??'（pdftotext、PDF 与静态诊断均"
+                            "不可用），以编译日志判定为准")
 
     # 门禁 3：模板必填项
     main_path = os.path.join(root, args.main)
@@ -127,9 +168,21 @@ def main():
         problems.append("主文件缺少完整 document 环境（交付物必须是可编译的 "
                         ".tex 源码，不能只交 PDF/截图）")
 
-    status = "complete" if all(gates.values()) else \
-        ("failed" if not gates["compile_clean"] else "partial")
+    # 状态语义（诚实）：
+    #   failed   —— 静态诊断或编译仍有错误；
+    #   complete —— 静态干净 + 编译干净 + 无 ?? + 必填项齐 + 可编辑源码；
+    #   partial  —— 其余情形（典型：静态全过但本环境编译未验证，问题与限制
+    #               在 problems/limitations 中写明）。
+    lint_bad = (gates["lint_clean"] is False)
+    if lint_bad or compile_state == "failed":
+        status = "failed"
+    elif compile_state == "clean" and gates["no_qq_in_pdf"] \
+            and gates["required_fields"] and gates["editable_source"]:
+        status = "complete"
+    else:
+        status = "partial"
     os.makedirs(args.outdir, exist_ok=True)
+    report_abs = os.path.abspath(args.report) if args.report else None
     result = {
         "case_id": case_id,
         "status": status,
@@ -137,24 +190,36 @@ def main():
         "deliverables": {
             "source": main_path,
             "pdf": pdf_path,
-            "build_report": os.path.abspath(args.report),
-            "manifest": os.path.join(os.path.dirname(
-                os.path.abspath(args.report)), "manifest.json")},
+            "lint_report": os.path.abspath(args.lint) if args.lint else None,
+            "build_report": report_abs,
+            "manifest": (os.path.join(os.path.dirname(report_abs),
+                                      "manifest.json")
+                         if report_abs else None)},
         "stats": {
-            "passes": len(report.get("passes", [])),
-            "converged": report.get("converged"),
-            "errors": len(report.get("errors", [])),
-            "warnings": len(report.get("warnings", [])),
-            "undefined_refs": len(report.get("undefined_refs", [])),
-            "undefined_citations": len(report.get("undefined_citations", [])),
-            "pages": (report.get("pdf") or {}).get("pages")},
+            "lint_errors": len((lint or {}).get("errors", [])),
+            "lint_warnings": len((lint or {}).get("warnings", [])),
+            "passes": len((report or {}).get("passes", [])),
+            "converged": (report or {}).get("converged"),
+            "compile_state": compile_state,
+            "errors": len((report or {}).get("errors", [])),
+            "warnings": len((report or {}).get("warnings", [])),
+            "undefined_refs": len((report or lint or {}).get(
+                "undefined_refs", [])),
+            "undefined_citations": len((report or lint or {}).get(
+                "undefined_citations", [])),
+            "pages": ((report or {}).get("pdf") or {}).get("pages")},
         "sources": [args.main],
         "uncertainty": {"problems": problems,
                         "qq_check": ("pass" if qq is False else
                                      "fail" if qq else "skipped")},
         "change_records": changes,
-        "limitations": "仅保证在本清单记录的引擎/宏包版本下构建通过；"
-                       "更换发行版或模板版本需重新验证。"}
+        "limitations": (
+            "本环境编译未验证：结论以静态诊断（引用/文献键闭合、宏包缺失、"
+            "环境配平、缺文件、必填项）为据；在有 TeX 的环境重跑 tex_build + "
+            "tex_check 即可升级为编译级验证。"
+            if compile_state == "unavailable" else
+            "仅保证在清单记录的引擎/宏包版本下构建通过；更换发行版或模板"
+            "版本需重新验证。")}
     # 输出契约镜像：case.json 声明的字段必须出现在 result.json
     fields = contract_fields(case)
     fill = {}

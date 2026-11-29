@@ -1,13 +1,16 @@
 # -*- coding: utf-8 -*-
 """assemble_intro.py — 组装引言与相关工作成稿与交付物。
 
-引用编号按正文首次出现顺序由脚本确定性分配（模型不编号），
-文献表按 GB/T 7714 期刊格式生成；转述-证据对照表随报告交付，供第三方复核。
+成稿为**连贯段落**（不是一句一行）：背景一段、每个相关工作组一段（各工作转述
++同维度比较句）、空白与本文工作一段、贡献分条。引用编号按正文首次出现顺序由脚本
+确定性分配（模型不编号）；文献表按 GB/T 7714 期刊格式生成，并同时输出
+references.bib。契约字段缺省时由脚本自动填入真实内容（成稿全文/证据映射/版本边界），
+Agent 的 --contract-fill 可逐字段覆盖。
 
 用法:
   python assemble_intro.py --case /input/case.json --case-id demo \
-      --draft work/draft.json --library library.json \
-      --check work/check_report.json --out /app/output
+      --draft work/draft.json --library work/library.json \
+      --check work/check_report.json --out /app/output [--contract-fill work/contract_fill.json]
 """
 import argparse, json, os, re, sys
 
@@ -65,6 +68,24 @@ def fmt_authors_gbt(authors):
                 out.append(a.strip())
     return ", ".join(out) + (", et al." if len(authors) > 3 else "")
 
+def is_cjk(text):
+    return bool(re.search(r"[一-鿿]", text or ""))
+
+def join_sentences(parts, zh):
+    """把句子合成连贯段落：中文不加分隔，英文加空格；句末缺终止符时补上。"""
+    out = []
+    for p in parts:
+        p = (p or "").strip()
+        if not p:
+            continue
+        if not re.search(r"[。！？.!?；;]$", p):
+            p += "。" if zh else "."
+        out.append(p)
+    return ("" if zh else " ").join(out)
+
+def bib_escape(s):
+    return re.sub(r"[{}]", "", s or "")
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--case")
@@ -73,7 +94,7 @@ def main():
     ap.add_argument("--library", required=True)
     ap.add_argument("--check", required=True)
     ap.add_argument("--contract-fill", default=None,
-                    help="Agent 填写的契约字段值 json（字段名→内容/路径）")
+                    help="Agent 填写的契约字段值 json（字段名→内容/路径），逐字段覆盖自动值")
     ap.add_argument("--out", required=True)
     a = ap.parse_args()
 
@@ -100,6 +121,26 @@ def main():
     if not isinstance(related_work, dict):
         related_work = {}
 
+    def _dicts(x):
+        """形状清洗：只保留 dict 元素，畸形输入按空处理，绝不抛 AttributeError。"""
+        return [e for e in x if isinstance(e, dict)] if isinstance(x, list) else []
+    bg_items = _dicts(draft.get("background"))
+    gap_items = _dicts(draft.get("gap"))
+    contrib_items = _dicts(draft.get("contributions"))
+    groups = _dicts(related_work.get("groups"))
+    for g in groups:
+        g["works"] = _dicts(g.get("works"))
+
+    # 成稿语言：由背景与转述正文投票决定（标题、段落分隔随之切换）
+    sample = json.dumps([draft.get("background", []),
+                         [w.get("claim", "") for g in groups
+                          for w in g["works"]]], ensure_ascii=False)
+    zh = is_cjk(sample)
+    H = (["## 1. 研究背景与意义", "## 2. 相关工作", "## 3. 研究空白与本文工作",
+          "## 4. 主要贡献", "## 参考文献"] if zh else
+         ["## 1. Background and Significance", "## 2. Related Work",
+          "## 3. Research Gap and This Work", "## 4. Contributions", "## References"])
+
     # 确定性编号：按成稿中首次出现顺序
     order = []
     def cite(keys):
@@ -109,27 +150,50 @@ def main():
         nums = [order.index(k) + 1 for k in keys if k in works]
         return "[" + ",".join(str(n) for n in sorted(nums)) + "]" if nums else ""
 
-    lines = ["## 1. 研究背景与意义", ""]
-    for item in (draft.get("background") or []):
-        lines.append((item.get("text") or "") + cite(item.get("citations", [])))
-    lines += ["", "## 2. 相关工作", ""]
-    for gi, g in enumerate(related_work.get("groups", []), 1):
-        lines.append(f"### 2.{gi} {g.get('dimension') or '未命名维度'}")
+    # —— 连贯段落成稿 ——
+    lines = [H[0], ""]
+    bg_parts = []
+    for item in bg_items:
+        t = (item.get("text") or "").strip()
+        if t:
+            bg_parts.append(t + cite(item.get("citations", [])))
+    lines.append(join_sentences(bg_parts, zh))
+    lines += ["", H[1], ""]
+    for gi, g in enumerate(groups, 1):
+        lines.append(f"### 2.{gi} {g.get('dimension') or ('未命名维度' if zh else 'Unnamed dimension')}")
         lines.append("")
-        for w in g.get("works", []):
-            lines.append((w.get("claim") or "") + cite([w.get("key")]))
-        if g.get("comparison"):
-            lines.append("")
-            lines.append(g["comparison"])
+        parts = []
+        topic = (g.get("topic") or "").strip()
+        if topic:  # 主题句领起组段：该组工作共同回答的问题
+            parts.append(topic)
+        for w in g["works"]:
+            t = (w.get("claim") or "").strip()
+            if t:
+                parts.append(t + cite([w.get("key")]))
+        para = join_sentences(parts, zh)
+        cmp_ = (g.get("comparison") or "").strip()
+        if cmp_:
+            para = (para + ("" if zh else " ") + cmp_) if para else cmp_
+        lines.append(para)
         lines.append("")
-    lines += ["## 3. 研究空白与本文工作", ""]
-    for g in (draft.get("gap") or []):
-        tag = "（作者判断）" if g.get("status") == "author_judgment" else ""
-        lines.append((g.get("statement") or "") + cite(g.get("derived_from", [])) + tag)
-    lines += ["", "## 4. 主要贡献", ""]
-    for i, c in enumerate((draft.get("contributions") or []), 1):
-        lines.append(f"({i}) {c.get('statement') or ''}" + cite(c.get("citations", [])))
-    lines += ["", "## 参考文献", ""]
+    lines += [H[2], ""]
+    gap_parts = []
+    for g in gap_items:
+        t = (g.get("statement") or "").strip()
+        if not t:
+            continue
+        if g.get("status") == "author_judgment":
+            tag = "（作者判断）" if zh else " (authors' judgment)"
+        else:
+            tag = ""
+        gap_parts.append(t + cite(g.get("derived_from", [])) + tag)
+    lines.append(join_sentences(gap_parts, zh))
+    lines += ["", H[3], ""]
+    for i, c in enumerate(contrib_items, 1):
+        t = (c.get("statement") or "").strip()
+        if t:
+            lines.append(f"({i}) {t}" + cite(c.get("citations", [])))
+    lines += ["", H[4], ""]
     for i, k in enumerate(order, 1):
         w = works[k]
         auth = fmt_authors_gbt(w.get("authors", []))
@@ -137,12 +201,36 @@ def main():
         yr = w.get("year", "")
         title = (w.get("title") or "").rstrip(". ")
         doi = f" DOI: {w['doi']}." if w.get("doi") else ""
-        ref = f"[{i}] {auth}. {title}[J]. {venue}, {yr}.{doi}"
+        if zh:  # 中文成稿：GB/T 7714 带文献类型标识 [J]
+            ref = f"[{i}] {auth}. {title}[J]. {venue}, {yr}.{doi}"
+        else:  # 英文成稿：英文期刊惯例，不带 [J] 类型标识
+            ref = f"[{i}] {auth}. {title}. {venue}, {yr}.{doi}"
         ref = re.sub(r"\.{2,}", ".", ref)
         lines.append(ref)
     manuscript = "\n".join(lines) + "\n"
     with open(os.path.join(a.out, "introduction.md"), "w", encoding="utf-8") as f:
         f.write(manuscript)
+
+    # references.bib：成稿的可编辑源，便于直接进 LaTeX 工作流
+    bib_lines = []
+    for k in order:
+        w = works[k]
+        ent = [f"@article{{{k},"]
+        if w.get("title"):
+            ent.append(f"  title = {{{bib_escape(w.get('title'))}}},")
+        if w.get("authors"):
+            ent.append("  author = {" + " and ".join(bib_escape(x) for x in w.get("authors")) + "},")
+        if w.get("year"):
+            ent.append(f"  year = {{{bib_escape(str(w.get('year')))}}},")
+        if w.get("venue"):
+            ent.append(f"  journal = {{{bib_escape(w.get('venue'))}}},")
+        if w.get("doi"):
+            ent.append(f"  doi = {{{bib_escape(w.get('doi'))}}},")
+        ent[-1] = ent[-1].rstrip(",")
+        ent.append("}")
+        bib_lines.append("\n".join(ent))
+    with open(os.path.join(a.out, "references.bib"), "w", encoding="utf-8") as f:
+        f.write("\n\n".join(bib_lines) + ("\n" if bib_lines else ""))
 
     status = "success" if check.get("status") == "pass" else (
         "needs_fix" if check.get("status") == "fail" else "success_with_warnings")
@@ -151,10 +239,11 @@ def main():
         "case_id": case_id, "status": status,
         "stats": {
             "sections": ["background", "related_work", "gap", "contributions"],
-            "groups": len(related_work.get("groups", [])),
+            "language": "zh" if zh else "en",
+            "groups": len(groups),
             "works_cited": len(order),
-            "gaps": len(draft.get("gap") or []),
-            "contributions": len(draft.get("contributions") or []),
+            "gaps": len(gap_items),
+            "contributions": len(contrib_items),
             "check_errors": len(check.get("errors", [])),
             "check_warnings": len(check.get("warnings", [])),
         },
@@ -162,8 +251,8 @@ def main():
         "evidence_map": [
             {"key": w.get("key"), "claim": w.get("claim", ""),
              "quote": (w.get("evidence") or {}).get("quote")}
-            for g in related_work.get("groups", [])
-            for w in g.get("works", []) if (w.get("evidence") or {}).get("quote")
+            for g in groups
+            for w in g["works"] if (w.get("evidence") or {}).get("quote")
         ],
         "gap_derivations": draft.get("gap", []),
         "contribution_anchors": draft.get("contributions", []),
@@ -173,7 +262,34 @@ def main():
         "uncertainty": draft.get("uncertainty", []),
         "sources": draft.get("sources", []),
     }
-    # 输出契约镜像：case.json 声明的字段必须出现在 result.json
+
+    # —— 契约字段：脚本自动填真实内容，Agent 可逐字段覆盖 ——
+    map_lines = ["## 转述—证据逐字绑定", ""]
+    for m in result["evidence_map"]:
+        map_lines.append(f"- [{m['key']}] {m['claim']}")
+        map_lines.append(f"  逐字证据：“{m['quote']}”")
+    if draft.get("gap"):
+        map_lines += ["", "## 空白推导链", ""]
+        for g in gap_items:
+            map_lines.append(f"- {g.get('statement','')}（依据 {g.get('derived_from')}；{g.get('basis','')}；{g.get('status','derived')}）")
+    if draft.get("contributions"):
+        map_lines += ["", "## 贡献—锚点对照", ""]
+        for c in contrib_items:
+            map_lines.append(f"- {c.get('statement','')} ⇒ 底稿锚点 {c.get('anchor','')}")
+    map_text = "\n".join(map_lines)
+    version_lines = [
+        f"status: {status}",
+        f"机器校验: error {result['stats']['check_errors']} / warning {result['stats']['check_warnings']}",
+        f"引用覆盖: {len(order)}/{len(works)} 篇",
+        "交付文件: introduction.md（成稿）、references.bib（文献库）、report.md（审计报告）、result.json（本文件）",
+    ]
+    if draft.get("uncertainty"):
+        version_lines.append("不确定项: " + "；".join(str(x) for x in draft["uncertainty"]))
+    if draft.get("human_review"):
+        version_lines.append("待人工复核: " + "；".join(str(x) for x in draft["human_review"]))
+    version_text = "\n".join(version_lines)
+    auto = {"目标产物": manuscript, "事实与来源映射": map_text, "版本与边界": version_text}
+
     contract = (case.get("output_contract") or case.get("output_fields")
                 or case.get("outputs") or [])
     fields = contract_fields(contract)
@@ -183,19 +299,29 @@ def main():
         fill = load_json_or_fatal(a.contract_fill, "契约填写")
         if not isinstance(fill, dict):
             fill = {}
-    missing = [f for f in fields if f not in fill]
-    for f in fields:
-        if f in fill:
-            result[f] = fill[f]
-    result["contract"] = {"fields": fields, "missing": missing}
+    missing = []
+    for f_ in fields:
+        if f_ in fill:
+            result[f_] = fill[f_]
+        elif f_ in auto:
+            result[f_] = auto[f_]
+        elif re.search(r"产物|成稿|引言|introduction|deliverable|manuscript", f_, re.I):
+            result[f_] = manuscript
+        elif re.search(r"映射|来源|证据|map|evidence|source", f_, re.I):
+            result[f_] = map_text
+        elif re.search(r"边界|版本|说明|boundary|version|note", f_, re.I):
+            result[f_] = version_text
+        else:
+            missing.append(f_)
+    result["contract"] = {"fields": fields, "auto_filled": [f_ for f_ in fields if f_ not in fill and f_ not in missing],
+                          "missing": missing}
     if missing:
-        print("WARNING: 契约字段未填写（已标注 contract.missing）: %s"
-              % ", ".join(missing))
+        print("WARNING: 契约字段未能自动填写（已标注 contract.missing）: %s" % ", ".join(missing))
     with open(os.path.join(a.out, "result.json"), "w", encoding="utf-8") as f:
         json.dump(result, f, ensure_ascii=False, indent=2)
 
     rep = [f"# 引言与相关工作报告\n",
-           f"- 案例: {case_id} | 状态: {status}",
+           f"- 案例: {case_id} | 状态: {status} | 语言: {'中文' if zh else '英文'}",
            f"- 分组 {result['stats']['groups']} | 引用 {len(order)} 篇 | 空白 {result['stats']['gaps']} | 贡献 {result['stats']['contributions']}",
            f"- 校验 error {result['stats']['check_errors']} / warning {result['stats']['check_warnings']}\n",
            "## 转述—证据对照（逐字绑定）\n"]
@@ -204,11 +330,11 @@ def main():
         rep.append(f"  证据: “{m['quote'][:120]}…”\n")
     if draft.get("gap"):
         rep.append("## 空白推导链\n")
-        for g in draft["gap"]:
+        for g in gap_items:
             rep.append(f"- {g.get('statement','')}（源自 {g.get('derived_from')}；{g.get('basis','')}）")
     with open(os.path.join(a.out, "report.md"), "w", encoding="utf-8") as f:
         f.write("\n".join(rep) + "\n")
-    print(f"status={status} | 引用 {len(order)} 篇 | error {result['stats']['check_errors']} | warning {result['stats']['check_warnings']}")
+    print(f"status={status} | 语言={'zh' if zh else 'en'} | 引用 {len(order)} 篇 | error {result['stats']['check_errors']} | warning {result['stats']['check_warnings']}")
     print("output:", a.out)
 
 if __name__ == "__main__":

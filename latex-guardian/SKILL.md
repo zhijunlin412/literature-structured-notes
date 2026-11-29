@@ -12,7 +12,7 @@ description: LaTeX 写作与编译（修复报错工程、迁入模板、从材�
 1. **本 Skill 安装在 `/skills/weekly-skill`，脚本一律用绝对路径调用**：
    `python /skills/weekly-skill/scripts/tex_lint.py ...`（不要依赖当前目录）。
 2. 必读文件只有本 SKILL.md；`assets/command_packages.json`（命令→宏包对照）与 `assets/error_taxonomy.json`（编译错误分类）由脚本使用，不必读。
-3. **最小路径（预算紧张就只做这个）**：`tex_lint → 修复/成稿 → tex_lint → tex_build → tex_check`，每步产物立即落盘，中断也有最近一次报告。
+3. **最小路径（预算紧张就只做这个）**：`tex_lint → (tex_autofix) → 修复/成稿 → tex_lint → tex_build → tex_check`，每步产物立即落盘，中断也有最近一次报告。
 4. 你只手工改 .tex 源码；报告、清单、result.json 全部由脚本生成，不许誊写或改写脚本产物。
 5. 不要通读完整 .log（动辄数千行）：编译日志已由 tex_build 解析成 build_report.json，只看报告摘要。
 
@@ -37,6 +37,16 @@ python /skills/weekly-skill/scripts/tex_lint.py --project <工程目录> --out /
 一次给出全部硬问题（**文件:行号 + 修复指引**，不要停在第一条）：缺文件（\input/图片/.bib）、骨架缺失、环境不配平、数学定界未闭合、**未解析 \ref**（PDF 里的 "??"）、**不在 .bib 中的 cite 键**、**用到但未加载的宏包**（如 \toprule→booktabs、\qty/\unit→siunitx、\ce→mhchem）、中文无 ctex 支撑、必填项为空。生成类任务先完成第 2 步成稿再跑本步。
 
 修复类任务：**这份报告就是修复清单的主体**，按它逐条修，改一处重跑一次。
+
+## 第 1.5 步：确定性自动修复（可选但推荐先跑）
+
+```bash
+python /skills/weekly-skill/scripts/tex_autofix.py --project <工程目录> --report /app/work/lint_report.json --out /app/work/fixed
+```
+
+脚本先把整个工程复制到 `--out`（**绝不改动源目录**；`--dry-run` 只报告不写盘），只修安全、确定的项：补 `\documentclass`（含中文补 ctexart）/`\begin{document}`/`\end{document}` 骨架；按 command_packages.json 补缺失宏包（siunitx 按 v3，`\qty/\unit`→siunitx；注释掉的 `\usepackage` 不算已加载）；`\end{document}` 前按栈序补未闭合环境的 `\end{X}`（只补不删）；把引用缺失文件的行加 `% AUTOFIX:` 前缀注释化；CJK 正文无 ctex/xeCJK/fontspec 时补 `\usepackage{ctex}` 并在报告写 `engine_hint=xelatex`。奇数 `$`、`\ref` 无 `\label`、`\cite` 无 bib 键**不修**，原样记入 `skipped`。
+
+产物：`/app/work/fixed/autofix_report.json`（status/applied/skipped/files_written/engine_hint）与 `autofix_diff.md`（逐条 文件:行号 原文→新文）。**剩余 skipped 项才是需要模型判断的**；修复后应对 `/app/work/fixed` 重跑第 1 步 tex_lint 确认，再进入第 2 步手工修复。脚本幂等：对已修复工程再跑一次输出 `no_change`（applied 为空）。
 
 ## 第 2 步：分类型执行（Agent 的手工工作）
 
@@ -67,7 +77,7 @@ python /skills/weekly-skill/scripts/tex_build.py --project <工程目录> --out 
 
 ## 第 4 步：门禁与交付
 
-先写 `/app/work/contract_fill.json`：以第 0 步读到的契约字段名为键、交付内容摘要或文件路径为值（case.json 没声明契约时，用默认三键：`目标产物`、`事实与来源映射`、`版本与边界`）。然后：
+契约字段由 tex_check **自动填真实内容**（目标产物=主文件源码+编译产物路径、事实与来源映射=修改留痕+诊断映射、版本与边界=状态+门禁+限制），一般无需手写；只有要覆盖自动值时才写 `/app/work/contract_fill.json`（字段名→内容）。然后：
 
 ```bash
 python /skills/weekly-skill/scripts/tex_check.py --project <工程目录> --main <主文件> \

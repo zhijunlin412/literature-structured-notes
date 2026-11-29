@@ -1,0 +1,140 @@
+{
+  "_comment": "命令/环境 → 提供宏包 对照表（tex_lint.py 使用）。key 为宏包名；commands 为该包提供的常用命令，environments 为提供的环境。遇到新命令可按此格式补充。",
+  "booktabs": {
+    "commands": ["toprule", "midrule", "bottomrule", "cmidrule", "addlinespace", "morecmidrules", "specialrule"],
+    "environments": []
+  },
+  "siunitx": {
+    "_note": "按 v3（TeX Live ≥2021）维护：v2 的 \\SI \\si \\celsius 已移除，用 \\qty \\unit \\degreeCelsius",
+    "commands": ["num", "qty", "unit", "numrange", "qtyrange", "ang", "sisetup", "degreeCelsius", "percent"],
+    "environments": []
+  },
+  "graphicx": {
+    "commands": ["includegraphics", "graphicspath", "rotatebox", "scalebox", "resizebox"],
+    "environments": []
+  },
+  "amsmath": {
+    "commands": ["dfrac", "tfrac", "text", "intertext", "operatorname", "DeclareMathOperator", "eqref", "tag", "notag", "substack", "overset", "underset", "xrightarrow", "xleftarrow", "boxed", "boldsymbol"],
+    "environments": ["align", "alignat", "gather", "multline", "split", "flalign", "aligned", "gathered", "cases", "matrix", "pmatrix", "bmatrix", "vmatrix", "Vmatrix", "smallmatrix", "subequations"]
+  },
+  "amssymb": {
+    "commands": ["mathbb", "mathfrak", "therefore", "because", "leqslant", "geqslant", "nleq", "ngeq", "varnothing", "hbar", "hslash", "square", "blacksquare", "checkmark", "circledR", "complement", "measuredangle", "sphericalangle"],
+    "environments": []
+  },
+  "hyperref": {
+    "commands": ["href", "url", "autoref", "phantomsection", "hypersetup", "texorpdfstring", "nameref"],
+    "environments": []
+  },
+  "url": {
+    "commands": ["url", "urlstyle"],
+    "environments": []
+  },
+  "cleveref": {
+    "commands": ["cref", "Cref", "crefrange", "cpageref", "namecref"],
+    "environments": []
+  },
+  "natbib": {
+    "commands": ["citep", "citet", "citealp", "citeauthor", "citeyear", "citeyearpar", "setcitestyle"],
+    "environments": []
+  },
+  "biblatex": {
+    "commands": ["parencite", "textcite", "footcite", "autocite", "addbibresource", "printbibliography", "fullcite"],
+    "environments": []
+  },
+  "mhchem": {
+    "commands": ["ce", "pu"],
+    "environments": []
+  },
+  "xcolor": {
+    "commands": ["color", "textcolor", "definecolor", "colorbox", "fcolorbox", "pagecolor"],
+    "environments": []
+  },
+  "listings": {
+    "commands": ["lstinline", "lstinputlisting", "lstset"],
+    "environments": ["lstlisting"]
+  },
+  "longtable": {
+    "commands": ["endhead", "endfirsthead", "endfoot", "endlastfoot"],
+    "environments": ["longtable"]
+  },
+  "multirow": {
+    "commands": ["multirow"],
+    "environments": []
+  },
+  "makecell": {
+    "commands": ["makecell", "thead", "diagbox"],
+    "environments": []
+  },
+  "array": {
+    "commands": ["newcolumntype", "arraybackslash"],
+    "environments": []
+  },
+  "subcaption": {
+    "commands": ["subcaptionbox", "subref"],
+    "environments": ["subfigure", "subtable"]
+  },
+  "subfig": {
+    "commands": ["subfloat"],
+    "environments": []
+  },
+  "caption": {
+    "commands": ["captionof", "captionsetup", "captionsetup"],
+    "environments": []
+  },
+  "enumitem": {
+    "commands": ["setlist"],
+    "environments": []
+  },
+  "geometry": {
+    "commands": ["geometry", "newgeometry", "restoregeometry"],
+    "environments": []
+  },
+  "fancyhdr": {
+    "commands": ["fancyhf", "fancyhead", "fancyfoot", "lhead", "chead", "rhead", "lfoot", "cfoot", "rfoot", "pagestyle"],
+    "environments": []
+  },
+  "setspace": {
+    "commands": ["setstretch", "singlespacing", "onehalfspacing", "doublespacing"],
+    "environments": []
+  },
+  "ulem": {
+    "commands": ["uline", "sout", "uwave", "xout"],
+    "environments": []
+  },
+  "tikz": {
+    "commands": ["tikz", "draw", "node", "path", "fill", "filldraw", "usetikzlibrary"],
+    "environments": ["tikzpicture"]
+  },
+  "pgfplots": {
+    "commands": ["addplot", "pgfplotsset", "legend"],
+    "environments": ["axis", "semilogyaxis", "loglogaxis"]
+  },
+  "algorithm2e": {
+    "commands": ["KwIn", "KwOut", "KwData", "KwResult", "SetAlgoLined"],
+    "environments": ["algorithm", "algorithm2e"]
+  },
+  "algpseudocode": {
+    "commands": ["Procedure", "EndProcedure", "Function", "EndFunction", "State", "Require", "Ensure"],
+    "environments": ["algorithmic"]
+  },
+  "ctex": {
+    "commands": ["ctexset", "zihao", "kaishu", "songti", "heiti", "fangsong"],
+    "environments": []
+  },
+  "xeCJK": {
+    "commands": ["setCJKmainfont", "setCJKsansfont", "setCJKmonofont", "CJKfamily"],
+    "environments": []
+  },
+  "fontspec": {
+    "commands": ["setmainfont", "setsansfont", "setmonofont", "newfontfamily", "fontspec"],
+    "environments": []
+  },
+  "polyglossia": {
+    "commands": ["setmainlanguage", "setotherlanguage"],
+    "environments": []
+  },
+  "appendix": {
+    "commands": ["appendixpage", "addappheadtotoc"],
+    "environments": ["appendices"]
+  }
+}

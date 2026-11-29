@@ -18,6 +18,36 @@ try:
 except Exception:
     pass
 
+def load_json_or_fatal(path, label):
+    """读取 JSON 文件；任何读取/解析失败都 FATAL exit 2，绝不抛 traceback。"""
+    try:
+        with open(path, encoding="utf-8-sig") as f:
+            raw = f.read()
+    except OSError as ex:
+        print(f"FATAL: 无法读取{label} {path}: {ex}")
+        sys.exit(2)
+    if not raw.strip():
+        print(f"FATAL: {label}为空文件: {path}")
+        sys.exit(2)
+    try:
+        return json.loads(raw)
+    except json.JSONDecodeError as ex:
+        print(f"FATAL: {label}不是合法 JSON: {path}: {ex}")
+        sys.exit(2)
+
+def contract_fields(contract):
+    """契约声明 → 字段名列表；容忍 dict / 字符串列表 / 缺 name 的对象列表 / None 项。"""
+    if isinstance(contract, dict):
+        return list(contract.keys())
+    fields = []
+    if isinstance(contract, list):
+        for f in contract:
+            v = (f.get("name") or f) if isinstance(f, dict) else f
+            if v is None:
+                continue
+            fields.append(str(v))
+    return fields
+
 def fmt_authors(authors, lang="en"):
     """GB/T 7714: 姓 + 名缩写（大写字母，空格分隔）；3 名以上取前 3 + ', et al.'。"""
     import re
@@ -82,19 +112,35 @@ def main():
     case_id = a.case_id
     case = {}
     if a.case and os.path.exists(a.case):
-        case = json.load(open(a.case, encoding="utf-8-sig"))
+        case = load_json_or_fatal(a.case, "case.json")
+        if not isinstance(case, dict):
+            case = {}
         case_id = case.get("case_id", case_id)
 
-    synced = json.load(open(a.synced, encoding="utf-8"))
-    entries, uncited = synced["entries"], synced.get("uncited_entries", [])
-    log = json.load(open(a.change_log, encoding="utf-8"))
-    check = json.load(open(a.check, encoding="utf-8"))
-    styles = json.load(open(a.styles, encoding="utf-8"))
-    claim_map = json.load(open(a.claim_map, encoding="utf-8")) if a.claim_map and os.path.exists(a.claim_map) else {"claims": []}
+    synced = load_json_or_fatal(a.synced, "entries_synced.json")
+    if isinstance(synced, list):
+        print("FATAL: entries_synced.json 应为 {\"entries\": [...]} 对象，收到的是裸数组；"
+              "请使用 sync_refs.py 的输出:", a.synced)
+        sys.exit(2)
+    if not isinstance(synced, dict):
+        print("FATAL: entries_synced.json 应为 JSON 对象（含 entries 数组）:", a.synced)
+        sys.exit(2)
+    entries, uncited = synced.get("entries") or [], synced.get("uncited_entries") or []
+    log = load_json_or_fatal(a.change_log, "change_log.json")
+    if not isinstance(log, dict):
+        log = {}
+    check = load_json_or_fatal(a.check, "校验报告")
+    if not isinstance(check, dict):
+        check = {}
+    styles = load_json_or_fatal(a.styles, "样式定义")
+    claim_map = load_json_or_fatal(a.claim_map, "论断-引用匹配记录") \
+        if a.claim_map and os.path.exists(a.claim_map) else {"claims": []}
+    if not isinstance(claim_map, dict):
+        claim_map = {"claims": []}
 
     lines = []
     for e in entries:
-        lines.append(f"[{e['key']}] {format_entry(e, styles)}")
+        lines.append(f"[{e.get('key','?')}] {format_entry(e, styles)}")
     if uncited:
         lines.append("")
         lines.append("（以下条目全篇未被引用，未编入正文编号，是否删除请作者确认）")
@@ -104,10 +150,14 @@ def main():
         f.write("\n".join(lines) + "\n")
 
     import shutil
-    shutil.copy(a.manuscript, os.path.join(a.out, "manuscript_updated.md"))
+    try:
+        shutil.copy(a.manuscript, os.path.join(a.out, "manuscript_updated.md"))
+    except OSError as ex:
+        print(f"FATAL: 无法复制更新后稿件 {a.manuscript}: {ex}")
+        sys.exit(2)
 
-    status = "success" if check["status"] == "pass" else (
-        "needs_fix" if check["status"] == "fail" else "success_with_warnings")
+    status = "success" if check.get("status") == "pass" else (
+        "needs_fix" if check.get("status") == "fail" else "success_with_warnings")
 
     result = {
         "case_id": case_id,
@@ -139,17 +189,13 @@ def main():
     # 输出契约镜像：case.json 声明的字段必须出现在 result.json
     contract = (case.get("output_contract") or case.get("output_fields")
                 or case.get("outputs") or [])
-    if isinstance(contract, dict):
-        fields = list(contract.keys())
-    elif isinstance(contract, list):
-        fields = [f.get("name") if isinstance(f, dict) else str(f)
-                  for f in contract]
-    else:
-        fields = []
+    fields = contract_fields(contract)
     fields = fields or ["目标产物", "事实与来源映射", "版本与边界"]
     fill = {}
     if a.contract_fill and os.path.exists(a.contract_fill):
-        fill = json.load(open(a.contract_fill, encoding="utf-8-sig"))
+        fill = load_json_or_fatal(a.contract_fill, "契约填写")
+        if not isinstance(fill, dict):
+            fill = {}
     missing = [f for f in fields if f not in fill]
     for f in fields:
         if f in fill:
@@ -171,7 +217,7 @@ def main():
     if log.get("merges_applied"):
         rep.append("\n## 合并记录\n")
         for m in log["merges_applied"]:
-            rep.append(f"- 保留 [{m['survivor']}]，吸收 {m['absorbed']} — {m.get('justification','')}（判据 {m.get('matched_criteria')}）")
+            rep.append(f"- 保留 [{m.get('survivor','?')}]，吸收 {m.get('absorbed', [])} — {m.get('justification','')}（判据 {m.get('matched_criteria')}）")
     if claim_map.get("claims"):
         rep.append("\n## 论断—引用匹配\n")
         for c in claim_map["claims"]:

@@ -41,13 +41,17 @@ def main():
     ap.add_argument("--draft", required=True)
     ap.add_argument("--library", required=True)
     ap.add_argument("--check", required=True)
+    ap.add_argument("--contract-fill", default=None,
+                    help="Agent 填写的契约字段值 json（字段名→内容/路径）")
     ap.add_argument("--out", required=True)
     a = ap.parse_args()
 
     os.makedirs(a.out, exist_ok=True)
     case_id = a.case_id
+    case = {}
     if a.case and os.path.exists(a.case):
-        case_id = json.load(open(a.case, encoding="utf-8-sig")).get("case_id", case_id)
+        case = json.load(open(a.case, encoding="utf-8-sig"))
+        case_id = case.get("case_id", case_id)
 
     draft = json.load(open(a.draft, encoding="utf-8-sig"))
     lib = json.load(open(a.library, encoding="utf-8-sig"))
@@ -126,6 +130,28 @@ def main():
         "uncertainty": draft.get("uncertainty", []),
         "sources": draft.get("sources", []),
     }
+    # 输出契约镜像：case.json 声明的字段必须出现在 result.json
+    contract = (case.get("output_contract") or case.get("output_fields")
+                or case.get("outputs") or [])
+    if isinstance(contract, dict):
+        fields = list(contract.keys())
+    elif isinstance(contract, list):
+        fields = [f.get("name") if isinstance(f, dict) else str(f)
+                  for f in contract]
+    else:
+        fields = []
+    fields = fields or ["目标产物", "事实与来源映射", "版本与边界"]
+    fill = {}
+    if a.contract_fill and os.path.exists(a.contract_fill):
+        fill = json.load(open(a.contract_fill, encoding="utf-8-sig"))
+    missing = [f for f in fields if f not in fill]
+    for f in fields:
+        if f in fill:
+            result[f] = fill[f]
+    result["contract"] = {"fields": fields, "missing": missing}
+    if missing:
+        print("WARNING: 契约字段未填写（已标注 contract.missing）: %s"
+              % ", ".join(missing))
     with open(os.path.join(a.out, "result.json"), "w", encoding="utf-8") as f:
         json.dump(result, f, ensure_ascii=False, indent=2)
 

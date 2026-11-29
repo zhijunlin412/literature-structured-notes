@@ -1,0 +1,23 @@
+{
+  "note": "英文学术语域（register）检查：口语/informal 表达在学术成稿中应替换。check_intro 仅对不含中文字符的文本应用本表，warning 级。",
+  "informal_terms": [
+    {"literal": "a lot of", "preferred": "many / considerable", "note": "口语量化"},
+    {"literal": "lots of", "preferred": "many / numerous", "note": "口语"},
+    {"literal": "big", "preferred": "large / significant", "note": "口语形容词"},
+    {"literal": "get", "preferred": "obtain / achieve", "note": "万能动词（按上下文具体化）"},
+    {"literal": "got", "preferred": "obtained / achieved", "note": "同上"},
+    {"literal": "thing", "preferred": "（具体化对象）", "note": "模糊名词"},
+    {"literal": "stuff", "preferred": "material /（具体化）", "note": "口语"},
+    {"literal": "nowadays", "preferred": "recently / 具体化时间", "note": "口语开头"},
+    {"literal": "so", "preferred": "therefore / thus", "note": "句首口语连接词"},
+    {"literal": "besides", "preferred": "moreover / in addition", "note": "口语连接词"},
+    {"literal": "can't", "preferred": "cannot", "note": "学术论文不用缩写"},
+    {"literal": "don't", "preferred": "do not", "note": "学术论文不用缩写"},
+    {"literal": "doesn't", "preferred": "does not", "note": "学术论文不用缩写"},
+    {"literal": "isn't", "preferred": "is not", "note": "学术论文不用缩写"},
+    {"literal": "it's", "preferred": "it is", "note": "学术论文不用缩写"},
+    {"literal": "won't", "preferred": "will not", "note": "学术论文不用缩写"},
+    {"literal": "didn't", "preferred": "did not", "note": "学术论文不用缩写"},
+    {"literal": "aren't", "preferred": "are not", "note": "学术论文不用缩写"}
+  ]
+}

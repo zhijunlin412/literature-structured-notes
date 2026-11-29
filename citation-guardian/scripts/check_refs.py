@@ -12,15 +12,32 @@
   python check_refs.py --manuscript manuscript_updated.md \
       --entries entries_synced.json --styles ../assets/citation_styles.json --out check_report.json
 """
-import argparse, json, sys
+import argparse, json, os, sys
 
-sys.path.insert(0, __file__.rsplit("\\", 1)[0])
-from parse_refs import parse_manuscript, norm  # noqa: E402
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+from parse_refs import parse_manuscript, norm, read_text_or_fatal  # noqa: E402
 
 try:
     sys.stdout.reconfigure(encoding="utf-8")
 except Exception:
     pass
+
+def load_json_or_fatal(path, label):
+    """读取 JSON 文件；任何读取/解析失败都 FATAL exit 2，绝不抛 traceback。"""
+    try:
+        with open(path, encoding="utf-8-sig") as f:
+            raw = f.read()
+    except OSError as ex:
+        print(f"FATAL: 无法读取{label} {path}: {ex}")
+        sys.exit(2)
+    if not raw.strip():
+        print(f"FATAL: {label}为空文件: {path}")
+        sys.exit(2)
+    try:
+        return json.loads(raw)
+    except json.JSONDecodeError as ex:
+        print(f"FATAL: {label}不是合法 JSON: {path}: {ex}")
+        sys.exit(2)
 
 def main():
     ap = argparse.ArgumentParser()
@@ -30,11 +47,27 @@ def main():
     ap.add_argument("--out", required=True)
     a = ap.parse_args()
 
-    text = norm(open(a.manuscript, encoding="utf-8-sig").read())
-    data = json.load(open(a.entries, encoding="utf-8-sig"))
-    entries = data["entries"] if isinstance(data, dict) else data
-    styles = json.load(open(a.styles, encoding="utf-8"))
-    gbt_types = styles["styles"]["gbt7714"]["types"]
+    text = norm(read_text_or_fatal(a.manuscript, "稿件", binary_hint=True))
+    data = load_json_or_fatal(a.entries, "entries.json")
+    if isinstance(data, dict):
+        entries = data.get("entries")
+    elif isinstance(data, list):
+        entries = data
+    else:
+        entries = None
+    if not isinstance(entries, list):
+        print("FATAL: entries.json 应为条目数组，或含 entries 数组的 JSON 对象:", a.entries)
+        sys.exit(2)
+    for i, e in enumerate(entries):
+        if not isinstance(e, dict) or e.get("key") is None:
+            print(f"FATAL: entries.json 第 {i} 条（0 起）缺 key 字段: {a.entries}")
+            sys.exit(2)
+    styles = load_json_or_fatal(a.styles, "样式定义")
+    try:
+        gbt_types = styles["styles"]["gbt7714"]["types"]
+    except (TypeError, KeyError):
+        print("FATAL: 样式文件缺少 styles.gbt7714.types 定义:", a.styles)
+        sys.exit(2)
 
     errors, warnings = [], []
     markers, n_paras = parse_manuscript(text)
@@ -56,11 +89,12 @@ def main():
         req = gbt_types.get(t, gbt_types["journal"])["required"]
         missing = [f for f in req if not e.get(f)]
         if missing:
-            errors.append(f"条目 [{e['key']}]（{t}）缺必需字段: {missing}")
-        if e.get("doi") and not e.get("verification"):
-            warnings.append(f"条目 [{e['key']}] 有 DOI 但无来源核验记录")
-        if e.get("verification", {}).get("status") == "verified" and not e["verification"].get("evidence"):
-            errors.append(f"条目 [{e['key']}] 标 verified 但无核验证据（渠道+时间+比对字段）")
+            errors.append(f"条目 [{e.get('key','?')}]（{t}）缺必需字段: {missing}")
+        ver = e.get("verification")
+        if e.get("doi") and not ver:
+            warnings.append(f"条目 [{e.get('key','?')}] 有 DOI 但无来源核验记录")
+        if isinstance(ver, dict) and ver.get("status") == "verified" and not ver.get("evidence"):
+            errors.append(f"条目 [{e.get('key','?')}] 标 verified 但无核验证据（渠道+时间+比对字段）")
 
     for mk in markers:
         if mk["is_paragraph_end"] and mk["n_sentences_in_paragraph"] >= 3:

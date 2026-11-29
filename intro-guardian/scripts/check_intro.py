@@ -24,10 +24,31 @@ except Exception:
     pass
 
 def norm(t):
-    t = unicodedata.normalize("NFC", t)
+    t = unicodedata.normalize("NFC", t or "")
+    # 弯引号 → 直引号，避免合法引文因引号字形不同而误判
+    for a, b in (("“", '"'), ("”", '"'), ("‘", "'"), ("’", "'")):
+        t = t.replace(a, b)
     return re.sub(r"\s+", " ", t.replace("−", "-").replace("–", "-")).strip()
 
 NUM_RE = re.compile(r"(?<![\w.])(\d+(?:\.\d+)?)")
+
+def load_json_or_fatal(path, label):
+    """读取 JSON 文件；任何读取/解析失败都 FATAL exit 2，绝不抛 traceback。"""
+    try:
+        with open(path, encoding="utf-8-sig") as f:
+            raw = f.read()
+    except OSError as ex:
+        print(f"FATAL: 无法读取{label} {path}: {ex}")
+        sys.exit(2)
+    if not raw.strip():
+        print(f"FATAL: {label}为空文件: {path}")
+        sys.exit(2)
+    try:
+        return json.loads(raw)
+    except json.JSONDecodeError as ex:
+        hint = "；内容含 '@'，疑似 BibTeX 文献库，请先转换为 JSON" if "@" in raw else ""
+        print(f"FATAL: {label}不是合法 JSON: {path}: {ex}{hint}")
+        sys.exit(2)
 
 def main():
     ap = argparse.ArgumentParser()
@@ -39,54 +60,79 @@ def main():
     ap.add_argument("--out", required=True)
     a = ap.parse_args()
 
-    try:
-        draft = json.load(open(a.draft, encoding="utf-8-sig"))
-    except Exception as ex:
-        print(f"FATAL: draft.json 不是合法 JSON: {ex}")
-        sys.exit(2)
-    fd = json.load(open(a.fact_draft, encoding="utf-8-sig"))
-    lib = json.load(open(a.library, encoding="utf-8-sig"))
-    phrases = json.load(open(a.phrases, encoding="utf-8"))
+    draft = load_json_or_fatal(a.draft, "draft.json")
+    fd = load_json_or_fatal(a.fact_draft, "事实底稿")
+    lib = load_json_or_fatal(a.library, "文献库")
+    phrases = load_json_or_fatal(a.phrases, "空话词表")
+    # 顶层形状不对时按空结构安全处理，由校验逻辑报 error，不抛异常
+    if not isinstance(draft, dict):
+        draft = {}
+    if not isinstance(fd, dict):
+        fd = {}
+    if not isinstance(lib, dict):
+        lib = {}
+    if not isinstance(phrases, dict):
+        phrases = {}
 
-    works = {w["key"]: w for w in lib.get("works", [])}
-    anchors = {x["id"]: x for x in fd.get("anchors", [])}
     errors, warnings = [], []
+    works = {}
+    for w in (lib.get("works") or []):
+        if not isinstance(w, dict):
+            continue
+        k = w.get("key")
+        if k is None:
+            errors.append("文献库存在缺 key 的条目")
+            continue
+        works[k] = w
+    anchors = {}
+    for x in (fd.get("anchors") or []):
+        if not isinstance(x, dict):
+            continue
+        i = x.get("id")
+        if i is None:
+            errors.append("事实底稿存在缺 id 的锚点")
+            continue
+        anchors[i] = x
+    related_work = draft.get("related_work") or {}
+    if not isinstance(related_work, dict):
+        related_work = {}
 
     # 1. 转述逐字绑定（位置绑定：必须在被引那一篇里）
     used_keys = set()
-    for g in draft.get("related_work", {}).get("groups", []):
+    for g in related_work.get("groups", []):
         for w in g.get("works", []):
             key = w.get("key")
             used_keys.add(key)
             if key not in works:
                 errors.append(f"转述指向不存在的文献 key '{key}'")
                 continue
-            quote = norm(w.get("evidence", {}).get("quote", ""))
+            quote = norm((w.get("evidence") or {}).get("quote") or "")
             if not quote:
                 errors.append(f"文献 {key} 的转述缺 evidence.quote（转述必须有逐字证据）")
                 continue
-            if quote not in norm(works[key].get("text", "")):
+            if quote not in norm(works[key].get("text") or ""):
                 errors.append(f"文献 {key} 的 evidence.quote 不是该文献文本的逐字片段（不许凭印象转述、不许张冠李戴）")
 
     # 2. 空话检测（background + gap 的句子）
-    all_phrases = [(p, "zh") for p in phrases["phrases_zh"]] + [(p, "en") for p in phrases["phrases_en"]]
+    all_phrases = [(p, "zh") for p in (phrases.get("phrases_zh") or [])] + \
+                  [(p, "en") for p in (phrases.get("phrases_en") or [])]
     def boilerplate_hit(sentence):
         for p, _lang in all_phrases:
             if re.search(p, sentence, re.I):
                 return p
         return None
-    for item in draft.get("background", []):
+    for item in (draft.get("background") or []):
         used_keys.update(item.get("citations", []))
         hit = boilerplate_hit(item.get("text", ""))
         if hit and not item.get("citations"):
             errors.append(f"背景句命中空话 '{hit}' 且同句无引用：'{item.get('text','')[:50]}…'（换具体脉络或补引用）")
-    for g in draft.get("gap", []):
+    for g in (draft.get("gap") or []):
         hit = boilerplate_hit(g.get("statement", ""))
         if hit and not g.get("derived_from"):
             errors.append(f"空白句命中空话 '{hit}' 且无推导来源：'{g.get('statement','')[:50]}…'")
 
     # 3. 空白推导
-    for g in draft.get("gap", []):
+    for g in (draft.get("gap") or []):
         st = g.get("status", "derived")
         src = g.get("derived_from", [])
         if st == "derived" and not src:
@@ -99,14 +145,14 @@ def main():
             warnings.append(f"空白 status '{st}' 未知，应为 derived 或 author_judgment")
 
     # 4. 贡献核对（数字必须能在锚点或显式引用的文献中找到——位置绑定）
-    for c in draft.get("contributions", []):
+    for c in (draft.get("contributions") or []):
         aid = c.get("anchor")
         allowed = set()
         if aid not in anchors:
             errors.append(f"贡献 '{c.get('statement','')[:40]}…' 的 anchor '{aid}' 在底稿中不存在")
         else:
             anchor_text = anchors[aid].get("text", "")
-            allowed = {n["value"] for n in anchors[aid].get("numbers", [])}
+            allowed = {n.get("value") for n in anchors[aid].get("numbers", []) if isinstance(n, dict)}
             allowed |= set(NUM_RE.findall(anchor_text))
         for k in c.get("citations", []):
             used_keys.add(k)
@@ -124,7 +170,7 @@ def main():
             warnings.append(f"文献 {k} 未被任何背景/分组/空白引用（确认是遗漏还是确实不需要）")
 
     # 6. 分组质量
-    groups = draft.get("related_work", {}).get("groups", [])
+    groups = related_work.get("groups", [])
     if not groups:
         errors.append("related_work.groups 为空：相关工作必须按维度分组，不接受逐篇罗列")
     for g in groups:
@@ -135,8 +181,10 @@ def main():
 
     # 7. 中文学术语域检测（通用直译腔 + 学科领域词表；warning 级）
     if a.zh_phrasing:
-        zp = json.load(open(a.zh_phrasing, encoding="utf-8-sig"))
-        all_text = json.dumps([draft.get("background", []), draft.get("related_work", {}),
+        zp = load_json_or_fatal(a.zh_phrasing, "中文语域词表")
+        if not isinstance(zp, dict):
+            zp = {}
+        all_text = json.dumps([draft.get("background", []), related_work,
                                draft.get("gap", []), draft.get("contributions", [])], ensure_ascii=False)
         term_lists = [zp.get("general", {}).get("literal_terms", [])]
         for dom, terms in zp.get("domains", {}).items():
@@ -151,8 +199,8 @@ def main():
     rep = {"status": "fail" if errors else ("pass_with_warnings" if warnings else "pass"),
            "errors": errors, "warnings": warnings,
            "summary": {"groups": len(groups), "works_used": len(used_keys),
-                       "works_total": len(works), "gaps": len(draft.get("gap", [])),
-                       "contributions": len(draft.get("contributions", []))}}
+                       "works_total": len(works), "gaps": len(draft.get("gap") or []),
+                       "contributions": len(draft.get("contributions") or [])}}
     with open(a.out, "w", encoding="utf-8") as f:
         json.dump(rep, f, ensure_ascii=False, indent=2)
     print(f"check: {rep['status']}（error {len(errors)} / warning {len(warnings)}）")

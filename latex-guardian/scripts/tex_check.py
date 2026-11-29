@@ -220,18 +220,60 @@ def main():
             if compile_state == "unavailable" else
             "仅保证在清单记录的引擎/宏包版本下构建通过；更换发行版或模板"
             "版本需重新验证。")}
-    # 输出契约镜像：case.json 声明的字段必须出现在 result.json
+    # 输出契约镜像：脚本自动填真实内容（成稿源码/留痕映射/版本边界），
+    # Agent 的 --contract-fill 可逐字段覆盖；缺失字段显式标注 contract.missing
     fields = contract_fields(case)
     fill = {}
     if args.contract_fill:
         fill = load_json(args.contract_fill, "contract_fill.json")
-    missing = [f for f in fields if f not in fill]
+        if not isinstance(fill, dict):
+            fill = {}
+    src_preview = src if len(src) <= 20000 else src[:20000] + "\n% …（截断）"
+    target_text = (
+        "LaTeX 工程交付（主文件 %s，status=%s）：\n"
+        "- 可编辑源码: %s\n" % (os.path.basename(main_path), status, main_path)
+        + ("- 编译产物: %s\n" % pdf_path if pdf_path
+           else "- 本环境未编译（无 PDF，不假装编译成功）\n")
+        + "- 静态/编译诊断见 deliverables 字段\n\n===== 主文件源码 =====\n"
+        + src_preview)
+    map_text = (
+        "## 修改留痕（changes）\n"
+        + ("\n".join(("- %s: %s" % (c.get("file", "?"), c.get("reason", "")))
+                     if isinstance(c, dict) else ("- %s" % c)
+                     for c in changes) if changes else "（无显式修改记录）")
+        + "\n\n## 诊断映射\n静态诊断: error %d / warning %d；编译状态: %s"
+          % (len((lint or {}).get("errors", [])),
+             len((lint or {}).get("warnings", [])), compile_state)
+        + (("；问题: " + "；".join(problems)) if problems else ""))
+    version_text = (
+        "status: %s\n门禁: %s\nlimitations: %s"
+        % (status, ", ".join("%s=%s" % (k, v) for k, v in gates.items()),
+           result["limitations"]))
+    auto = {"目标产物": target_text, "事实与来源映射": map_text,
+            "版本与边界": version_text}
+    missing = []
+    auto_filled = []
     for f in fields:
         if f in fill:
             result[f] = fill[f]
-    result["contract"] = {"fields": fields, "missing": missing}
+        elif f in auto:
+            result[f] = auto[f]
+            auto_filled.append(f)
+        elif re.search(r"产物|成稿|工程|deliverable|manuscript|project", f, re.I):
+            result[f] = target_text
+            auto_filled.append(f)
+        elif re.search(r"映射|来源|证据|留痕|map|evidence|source", f, re.I):
+            result[f] = map_text
+            auto_filled.append(f)
+        elif re.search(r"边界|版本|说明|boundary|version|note|limit", f, re.I):
+            result[f] = version_text
+            auto_filled.append(f)
+        else:
+            missing.append(f)
+    result["contract"] = {"fields": fields, "auto_filled": auto_filled,
+                          "missing": missing}
     if missing:
-        print("WARNING: 契约字段未填写（已标注 contract.missing）: %s"
+        print("WARNING: 契约字段未能自动填写（已标注 contract.missing）: %s"
               % ", ".join(missing))
     out = os.path.join(args.outdir, "result.json")
     with open(out, "w", encoding="utf-8") as f:

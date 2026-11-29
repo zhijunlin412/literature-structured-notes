@@ -23,13 +23,29 @@ def load_json(path, label):
         sys.exit(2)
 
 
+def contract_fields(case):
+    """从 case.json 提取输出契约字段名；无声明时用任务默认三键。"""
+    contract = (case.get("output_contract") or case.get("output_fields")
+                or case.get("outputs") or [])
+    if isinstance(contract, dict):
+        fields = list(contract.keys())
+    elif isinstance(contract, list):
+        fields = [f.get("name") if isinstance(f, dict) else str(f)
+                  for f in contract]
+    else:
+        fields = []
+    return fields or ["目标产物", "事实与来源映射", "版本与边界"]
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--draft", required=True)
     ap.add_argument("--prose", required=True)
     ap.add_argument("--inventory", required=True)
     ap.add_argument("--check", default=None, help="check_report.json（final 阶段）")
-    ap.add_argument("--case", default=None, help="case.json（取 case_id）")
+    ap.add_argument("--case", default=None, help="case.json（取 case_id 与输出契约）")
+    ap.add_argument("--contract-fill", default=None,
+                    help="Agent 填写的契约字段值 json（字段名→内容/路径）")
     ap.add_argument("--outdir", required=True)
     args = ap.parse_args()
 
@@ -43,6 +59,7 @@ def main():
         sys.exit(2)
     check = load_json(args.check, "check_report.json") if args.check else None
     case_id = "unknown"
+    case = {}
     if args.case:
         case = load_json(args.case, "case.json")
         case_id = case.get("case_id") or case.get("id") or "unknown"
@@ -144,6 +161,19 @@ def main():
             "note": "附录 C 列出全部待确认项；未确认前本章视为 partial。"},
         "change_records": (draft.get("meta") or {}).get("change_records", []),
         "limitations": "章节数值仅来源于所给材料；材料未覆盖的信息以缺口标注，未作推测补写。"}
+    # 输出契约镜像：case.json 声明的字段必须出现在 result.json
+    fields = contract_fields(case)
+    fill = {}
+    if args.contract_fill:
+        fill = load_json(args.contract_fill, "contract_fill.json")
+    missing = [f for f in fields if f not in fill]
+    for f in fields:
+        if f in fill:
+            result[f] = fill[f]
+    result["contract"] = {"fields": fields, "missing": missing}
+    if missing:
+        print("WARNING: 契约字段未填写（已标注 contract.missing）: %s"
+              % ", ".join(missing))
     result_path = os.path.join(args.outdir, "result.json")
     with open(result_path, "w", encoding="utf-8") as f:
         json.dump(result, f, ensure_ascii=False, indent=1)

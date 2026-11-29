@@ -25,9 +25,9 @@ description: 引言与相关工作写作（中英文学术论文）。从事实�
 
 ## 六步工作流（按价值落盘）
 
-### 1. 读任务与材料
+### 1. 读任务、契约与材料
 
-读 `/input/case.json` 与 `task.md`：体裁、语言、目标期刊、篇幅。把事实底稿与文献库放进 `/app/work`，读实际文件，不凭标签猜内容。材料缺什么（如文献库为空、某篇没有摘要文本）记入 uncertainty，不编。
+读 `/input/case.json` 与 `task.md`：体裁、语言、目标期刊、篇幅，记录 `case_id` 与**输出契约**（case.json 中的 `output_contract`/`output_fields`/`outputs` 等字段声明——有什么算什么，第 6 步要镜像进 result.json）。全部产物落 `/app/output`。把事实底稿与文献库放进 `/app/work`，读实际文件，不凭标签猜内容。材料缺什么（如文献库为空、某篇没有摘要文本）记入 uncertainty，不编。
 
 ### 2. 独立清点与术语锁定（外部分母）
 
@@ -59,12 +59,15 @@ python scripts/check_intro.py --draft work/draft.json --fact-draft work/fact_dra
 
 ### 6. 组装交付
 
+先写 `work/contract_fill.json`：以第 1 步读到的契约字段名为键、交付内容摘要或文件路径为值（case.json 没声明契约时，用默认三键：`目标产物`、`事实与来源映射`、`版本与边界`）。然后：
+
 ```
 python scripts/assemble_intro.py --case /input/case.json --draft work/draft.json \
-    --library work/library.json --check work/check_report.json --out /app/output
+    --library work/library.json --check work/check_report.json \
+    --contract-fill work/contract_fill.json --out /app/output
 ```
 
-产出：`introduction.md`（四段成稿+按首现顺序编号的文献表）、`result.json`（case_id、status、evidence_map、gap_derivations、contribution_anchors）、`report.md`（转述-证据对照、推导链）。
+产出：`introduction.md`（四段成稿+按首现顺序编号的文献表）、`result.json`（case_id、status、契约字段镜像、evidence_map、gap_derivations、contribution_anchors）、`report.md`（转述-证据对照、推导链）。
 
 ## 异常处理
 

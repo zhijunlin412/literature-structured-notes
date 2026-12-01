@@ -4,12 +4,16 @@
 校验项（error 必须修复，warning 需逐条说明）：
 1. 转述逐字绑定：每条 claim 的 evidence.quote 必须是被引**那一篇** text 的逐字片段
    ——引错篇、改写过的引文都是 error（位置绑定，不是全库集合比对）
+1b. 转述数字锚定：claim 中的每个数字必须出自该文献 text 或年份（error）
 2. 空话检测：background/gap 命中套话且同句无引用 → error
 3. 空白推导：gap.status=derived 必须 derived_from ≥1 篇库内文献；
-   derived_from 指向不存在的 key → error
+   derived_from 指向不存在的 key → error；derived 空白缺 basis 推导说明 → warning
 4. 贡献核对：anchor 必须存在于底稿；贡献句中的数字必须出现在锚点 text/numbers 中
 5. 引用覆盖：库中每篇文献都应被使用（分组或背景引用）；未用 → warning
 6. 分组质量：每组 ≥1 篇、有 comparison 比较句；缺 comparison → warning
+8. 引用功能（role：背景脉络/方法基础/对比基准）与综合矩阵字段（route/limitation）→ warning
+9. 空白↔贡献链接（contributions[].addresses）；空白空泛措辞 → warning
+10. 引用元数据合理性（年份/DOI/title/authors）与文献时效 → warning
 
 用法:
   python check_intro.py --draft work/draft.json --fact-draft fact_draft.json \
@@ -31,6 +35,18 @@ def norm(t):
     return re.sub(r"\s+", " ", t.replace("−", "-").replace("–", "-")).strip()
 
 NUM_RE = re.compile(r"(?<![\w.])(\d+(?:\.\d+)?)")
+
+def _canon_num(s):
+    """数字规范化：'290.0'→'290'、'1.230'→'1.23'，避免格式差异误判。"""
+    try:
+        return "%g" % float(s)
+    except (ValueError, OverflowError):
+        return s
+
+def num_set(text):
+    """提取文本中的数字集合（千分位逗号先去除，如 1,000→1000）。"""
+    t = re.sub(r"(?<=\d),(?=\d{3}\b)", "", text or "")
+    return {_canon_num(x) for x in NUM_RE.findall(t)}
 
 def load_json_or_fatal(path, label):
     """读取 JSON 文件；任何读取/解析失败都 FATAL exit 2，绝不抛 traceback。"""
@@ -116,8 +132,10 @@ def main():
     for g in groups:
         g["works"] = dict_items(g.get("works"), f"分组 '{g.get('dimension','?')}' 的 works")
 
-    # 1. 转述逐字绑定（位置绑定：必须在被引那一篇里）
+    # 1. 转述逐字绑定（位置绑定：必须在被引那一篇里）+ 转述数字锚定
     used_keys = set()
+    n_quote_ok = 0
+    n_claim_nums = 0
     for g in groups:
         for w in g.get("works", []):
             key = w.get("key")
@@ -131,6 +149,22 @@ def main():
                 continue
             if quote not in norm(works[key].get("text") or ""):
                 errors.append(f"文献 {key} 的 evidence.quote 不是该文献文本的逐字片段（不许凭印象转述、不许张冠李戴）")
+            else:
+                n_quote_ok += 1
+            # 1b. 转述数字锚定（error 级，与贡献数字同规）：claim 中的每个数字
+            # 都必须能在该文献原文（或年份）中找到——转述不许夹带材料外数据。
+            wtext = works[key].get("text") or ""
+            if wtext.strip():
+                allowed = num_set(wtext)
+                yr = str(works[key].get("year") or "").strip()
+                if yr:
+                    allowed.add(yr)
+                bad = sorted(n for n in num_set(w.get("claim") or "") if n not in allowed)
+                n_claim_nums += len(num_set(w.get("claim") or ""))
+                for n in bad:
+                    errors.append(f"转述句数字 {n} 不在文献 {key} 的原文中：转述中的数字必须出自该文献 text（与贡献数字同规，材料外数据不许出现）")
+            elif (w.get("claim") or "").strip():
+                warnings.append(f"文献 {key} 无原文文本，转述内容与数字无法核验（请在 uncertainty 注明'未能核验转述'）")
 
     # 2. 空话检测（background + gap 的句子）
     all_phrases = [(p, "zh") for p in (phrases.get("phrases_zh") or [])] + \
@@ -164,6 +198,7 @@ def main():
             warnings.append(f"空白 status '{st}' 未知，应为 derived 或 author_judgment")
 
     # 4. 贡献核对（数字必须能在锚点或显式引用的文献中找到——位置绑定）
+    n_contrib_nums = 0
     for c in contrib_items:
         aid = c.get("anchor")
         allowed = set()
@@ -171,15 +206,18 @@ def main():
             errors.append(f"贡献 '{c.get('statement','')[:40]}…' 的 anchor '{aid}' 在底稿中不存在")
         else:
             anchor_text = anchors[aid].get("text", "")
-            allowed = {n.get("value") for n in anchors[aid].get("numbers", []) if isinstance(n, dict)}
-            allowed |= set(NUM_RE.findall(anchor_text))
+            allowed = {_canon_num(str(n.get("value"))) for n in anchors[aid].get("numbers", [])
+                       if isinstance(n, dict) and n.get("value") is not None}
+            allowed |= num_set(anchor_text)
         for k in c.get("citations", []):
             used_keys.add(k)
             if k not in works:
                 errors.append(f"贡献引用了不存在的文献 key '{k}'")
             else:
-                allowed |= set(NUM_RE.findall(works[k].get("text", "")))
-        for num in set(NUM_RE.findall(c.get("statement", ""))):
+                allowed |= num_set(works[k].get("text", ""))
+        cnums = num_set(c.get("statement", ""))
+        n_contrib_nums += len(cnums)
+        for num in sorted(cnums):
             if num not in allowed:
                 errors.append(f"贡献句数字 {num} 不在锚点 '{aid}' 或其引用文献中：数据必须有出处（底稿锚点或在贡献中显式引用文献）")
 
@@ -304,11 +342,90 @@ def main():
                 if lit and lit in all_text:
                     warnings.append(f"语域问题 '{lit}'：建议改为 {t.get('preferred','')}（{t.get('note','')}）")
 
+    # 8. 引用功能标注（SciCite 三分支：背景脉络/方法基础/对比基准）+ 综合矩阵字段
+    #    ——分组依据要能独立复核：每篇文献声明引用功能、方法路线与局限（warning 级，
+    #    按组聚合，避免逐篇刷噪声）
+    ROLE_ALIAS = {"背景脉络": "背景脉络", "方法基础": "方法基础", "对比基准": "对比基准",
+                  "背景": "背景脉络", "background": "背景脉络", "method": "方法基础",
+                  "comparison": "对比基准", "result": "对比基准"}
+    for g in groups:
+        miss_role, miss_matrix, bad_role = [], [], []
+        for w in g.get("works", []):
+            key = w.get("key")
+            role = (w.get("role") or "").strip()
+            if not role:
+                miss_role.append(key)
+            elif role.lower() not in ROLE_ALIAS and role not in ROLE_ALIAS:
+                bad_role.append(f"{key}:'{role}'")
+            if not (w.get("route") or "").strip() or not (w.get("limitation") or "").strip():
+                miss_matrix.append(key)
+        dim = g.get("dimension", "?")
+        if miss_role:
+            warnings.append(f"分组 '{dim}' 中 {miss_role} 未标引用功能 role（背景脉络/方法基础/对比基准，对应 SciCite 引用功能分类）")
+        if bad_role:
+            warnings.append(f"分组 '{dim}' 中引用功能取值非法：{bad_role}（应为 背景脉络/方法基础/对比基准）")
+        if miss_matrix:
+            warnings.append(f"分组 '{dim}' 中 {miss_matrix} 缺 route（方法路线）或 limitation（局限）：综合矩阵缺列，分组依据无法独立复核")
+
+    # 9. 空白↔贡献链接（CARS Move 3“占据空白”：每条贡献声明填补哪条空白）
+    addr_ok = False
+    for c in contrib_items:
+        ad = c.get("addresses")
+        if not isinstance(ad, list):
+            continue
+        for i in ad:
+            if isinstance(i, int) and not isinstance(i, bool) and 1 <= i <= len(gap_items):
+                addr_ok = True
+            else:
+                warnings.append(f"贡献 '{c.get('statement','')[:30]}…' 的 addresses 含非法空白序号 {i}（gap 共 {len(gap_items)} 条，序号从 1 起）")
+    if gap_items and contrib_items and not addr_ok:
+        warnings.append("没有贡献声明填补哪条空白（addresses=[空白序号]）：'占据空白'要求贡献与已立空白对应，否则空白与本文工作脱节")
+
+    # 9b. 空白表述具体性：空泛措辞（“相关研究较少”式）必须有 basis 支撑；
+    #     status=derived 的空白必须写明 basis 推导说明
+    VAGUE_GAP = re.compile(r"相关研究较少|研究还很少|研究较少|有待进一步|尚不多见|鲜有研究|缺乏.{0,6}研究|"
+                           r"few studies|little (?:attention|research)|remains? underexplored|has been little studied", re.I)
+    for g in gap_items:
+        st = g.get("status", "derived")
+        basis = (g.get("basis") or "").strip()
+        if st == "derived" and not basis:
+            warnings.append(f"空白 '{g.get('statement','')[:30]}…' status=derived 但 basis 为空：须写明从哪些已引工作的什么缺口推出")
+        if VAGUE_GAP.search(g.get("statement", "")) and not basis:
+            warnings.append(f"空白句 '{g.get('statement','')[:40]}…' 为空泛表述且无推导说明：空白必须具体到哪条路线/哪个前提/哪种方法存在缺口")
+
+    # 10. 引用元数据合理性 + 文献时效（warning 级；真实性以材料为准，此处查格式与年代）
+    import datetime
+    YEAR_RE = re.compile(r"^\d{4}$")
+    DOI_RE = re.compile(r"^10\.\d{4,9}/\S+$", re.I)
+    now_year = datetime.date.today().year
+    years = []
+    for k, w in works.items():
+        yr = str(w.get("year") or "").strip()
+        if yr:
+            if not YEAR_RE.match(yr) or not (1900 <= int(yr) <= now_year + 1):
+                warnings.append(f"文献 {k} 年份 '{yr}' 异常（应为 1900—{now_year + 1} 的四位年份）")
+            else:
+                years.append(int(yr))
+        doi = str(w.get("doi") or "").strip()
+        if doi and not DOI_RE.match(doi):
+            warnings.append(f"文献 {k} DOI '{doi}' 格式异常（应为 10.xxxx/…）")
+        if not (w.get("title") or "").strip():
+            warnings.append(f"文献 {k} 缺 title（引用元数据须含作者/年份/来源/题名）")
+        if not w.get("authors"):
+            warnings.append(f"文献 {k} 缺 authors（引用元数据须含作者/年份/来源/题名）")
+    if len(years) >= 2 and max(years) < now_year - 3:
+        warnings.append(f"文献库最新文献为 {max(years)} 年：若任务允许补充检索应覆盖近三年进展；若为固定材料请在 uncertainty 说明覆盖边界")
+
     rep = {"status": "fail" if errors else ("pass_with_warnings" if warnings else "pass"),
            "errors": errors, "warnings": warnings,
            "summary": {"groups": len(groups), "works_used": len(used_keys),
                        "works_total": len(works), "gaps": len(gap_items),
-                       "contributions": len(contrib_items)}}
+                       "contributions": len(contrib_items)},
+           "checks_performed": {"quote_bindings": n_quote_ok,
+                                "claim_number_checks": n_claim_nums,
+                                "contribution_number_checks": n_contrib_nums,
+                                "metadata_checks": len(works),
+                                "groups_checked": len(groups)}}
     with open(a.out, "w", encoding="utf-8") as f:
         json.dump(rep, f, ensure_ascii=False, indent=2)
     print(f"check: {rep['status']}（error {len(errors)} / warning {len(warnings)}）")

@@ -12,6 +12,9 @@
      "topic": "（主题句：该组工作共同回答的问题）",
      "works": [{"key": "zhangzou2021",
                  "claim": "Zhang 与 Zou 系统总结了过渡金属基 OER 催化剂的现状与挑战",
+                 "role": "背景脉络",
+                 "route": "综述：过渡金属基 OER 催化剂分类与改性策略",
+                 "limitation": "综述性工作，未给出统一评价基准下的横向比较",
                  "evidence": {"quote": "（该文献 text 中的逐字句子）"}}],
      "comparison": "（先答'合起来确立了什么'：两类工作都指出导电性是主要限制；再答'还缺什么'：改性路线各有侧重但缺乏统一比较）"}
   ]},
@@ -19,6 +22,7 @@
             "derived_from": ["zhangzou2021"], "basis": "综述指出的改性策略局限",
             "status": "derived"}],
   "contributions": [{"statement": "提出室温 Fe3+ 刻蚀-水解策略",
-                      "anchor": "method-fe3", "evidence_note": "底稿方法锚点"}],
+                      "anchor": "method-fe3", "addresses": [1],
+                      "evidence_note": "底稿方法锚点；填补空白1"}],
   "human_review": [], "uncertainty": [], "sources": []
 }

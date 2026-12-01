@@ -15,22 +15,28 @@
     "related_work": {"groups": [{
       "dimension": "分组维度（问题/方法路线/技术路线）",
       "topic": "主题句：该组工作共同回答的问题（置于组段之首）",
-      "works": [{"key": "...", "claim": "对该工作的转述句",
+      "works": [{"key": "...", "claim": "对该工作的转述句（句中数字必须出自该文献原文）",
+                  "role": "背景脉络|方法基础|对比基准（引用功能，SciCite 分类）",
+                  "route": "该工作的方法路线（供综合矩阵复核）",
+                  "limitation": "该工作的局限/适用条件（供综合矩阵复核）",
                   "evidence": {"quote": "该文献 text 中的逐字句子"}}],
       "comparison": "同维度比较句：先答'这些工作合起来确立了什么'，再答'还缺什么'（缺口通向研究空白）"
     }]},
-    "gap": [{"statement": "空白句", "derived_from": ["key1", "key2"],
-              "basis": "从哪些已引工作的什么缺口推出",
+    "gap": [{"statement": "空白句（具体指到缺口，不写'相关研究较少'式空话）", "derived_from": ["key1", "key2"],
+              "basis": "从哪些已引工作的什么缺口推出（derived 必填）",
               "status": "derived | author_judgment"}],
     "contributions": [{"statement": "贡献句", "anchor": "fact_draft 的 anchor id",
                         "citations": ["引用文献数字时必须给出来源 key"],
+                        "addresses": ["该贡献填补的空白序号，如 [1]（空白与本文工作的对应）"],
                         "evidence_note": "对应关系说明"}],
     "human_review": [], "uncertainty": []
   },
   "rules": [
     "每条转述（claim）必须有 evidence.quote，逐字来自该文献 text",
-    "空白必须 derived_from ≥1 篇已引文献；作者判断必须标 author_judgment",
+    "转述句中的每个数字必须出自该文献 text（或年份）",
+    "空白必须 derived_from ≥1 篇已引文献且 basis 写明推导说明；作者判断必须标 author_judgment",
     "贡献中的数字必须能在其 anchor 的 text/numbers 中找到；与他文比较的数字必须在该贡献的 citations 中给出文献 key",
+    "每条贡献用 addresses 声明填补哪条空白",
     "background 的空话套话句必须带引用或具体对象"
   ]
 }

@@ -11,11 +11,13 @@ Pipeline:
   2. scanned    : pdftoppm + tesseract TSV -> word-level coordinates (OCR),
                   intermediates staged as uniquely-named files at the temp root
   3. column detection via x-center gap clustering (on body region)
-  4. reading-order reconstruction (columns L->R, lines T->B)
+  4. XY-cut-style band segmentation: lines crossing the inter-column
+     boundary are full-width barriers (mixed title/abstract + two-column
+     pages); reading order = barriers in place, segments read columns L->R
   5. line -> paragraph merging (vertical gap + first-line indent +
-     dehyphenation), caption continuation absorption
-  6. heading/caption/table/formula/reference detection, header/footer
-     separation at line level
+     dehyphenation + header/footer boundary), caption continuation absorption
+  6. heading/caption/table/formula(+equation number)/reference detection,
+     header/footer separation at line level (never merged into body)
   7. flags: margin / order_suspect (possible column interleaving) /
      continues_next_page
   8. writes layout.json (blocks with page+bbox anchors) and parsed.md
@@ -112,45 +114,10 @@ def cy(w):
     return (w["y"] + w["y2"]) / 2
 
 
-def detect_columns(words, page_width, page_height=None):
-    if not words:
-        return [[]]
-    normal = [w for w in words if not is_rotated(w)]
-    if not normal:
-        normal = list(words)
-    normal = [w for w in normal if w["x2"] >= 0.04 * page_width]
-    if not normal:
-        normal = list(words)
-    band = normal
-    if page_height:
-        band = [w for w in normal if 0.10 * page_height < cy(w) < 0.90 * page_height]
-    if not band:
-        band = normal
-    xs = sorted(cx(w) for w in band)
-    gaps = [xs[i + 1] - xs[i] for i in range(len(xs) - 1)]
-    if not gaps:
-        return [normal]
-    med = sorted(gaps)[len(gaps) // 2]
-    threshold = max(0.022 * page_width, 2.5 * med)
-    clusters = [[xs[0]]]
-    for x in xs[1:]:
-        if x - clusters[-1][-1] > threshold:
-            clusters.append([x])
-        else:
-            clusters[-1].append(x)
-    min_count = max(5, int(len(band) * 0.02))
-    clusters = [c for c in clusters if len(c) >= min_count]
-    if not clusters:
-        clusters = [xs]
-    centers = [sum(c) / len(c) for c in clusters]
-    cols = [[] for _ in centers]
-    for w in normal:
-        best = min(range(len(centers)), key=lambda i: abs(centers[i] - cx(w)))
-        cols[best].append(w)
-    return cols
-
-
-def group_lines(words):
+def group_lines(words, page_width=None):
+    """词 → 行：按基线聚合；行内若出现远超正常词距的横向大间隙（页边栏、
+    时间戳、装饰元素与正文的间隔），在该处拆成两个行片段——防止边栏文字
+    与正文拼成一句（实测边栏-正文间隙可达 90+ pt，正常词距约 2 pt）。"""
     if not words:
         return []
     ws = sorted(words, key=lambda w: (cy(w), cx(w)))
@@ -165,10 +132,22 @@ def group_lines(words):
                 break
         if not placed:
             lines.append([w])
+    split_lines = []
     for ln in lines:
         ln.sort(key=cx)
-    lines.sort(key=lambda ln: max(cy(w) for w in ln))
-    return lines
+        gaps = [ln[i + 1]["x"] - ln[i]["x2"] for i in range(len(ln) - 1)]
+        med = sorted(gaps)[len(gaps) // 2] if gaps else 2.0
+        thresh = max(0.015 * page_width if page_width else 9.0, 5.0 * med, 10.0)
+        cur = [ln[0]]
+        for i, g in enumerate(gaps):
+            if g > thresh:
+                split_lines.append(cur)
+                cur = [dict(ln[i + 1], _xgap=round(g, 1))]  # 片段起点记录缝宽
+            else:
+                cur.append(ln[i + 1])
+        split_lines.append(cur)
+    split_lines.sort(key=lambda ln: (max(cy(w) for w in ln), min(cx(w) for w in ln)))
+    return split_lines
 
 
 def reconstruct_subsup(ln):
@@ -274,14 +253,6 @@ def looks_like_table_grid(lines):
     return "\n".join([md_rows[0], sep] + md_rows[1:])
 
 
-def margin_of(bbox, page_height):
-    if bbox[1] < 0.08 * page_height:
-        return "top"
-    if bbox[3] > 0.92 * page_height:
-        return "bottom"
-    return None
-
-
 # ---------- paragraph merging ----------
 
 def merge_paragraphs(line_items):
@@ -322,7 +293,18 @@ def merge_paragraphs(line_items):
         indented = it["indent"] > 0.012
         broke_sentence = prev_text.endswith(SENT_END)
         big_gap = same_page and vgap > max(1.7 * g0, 0.45 * prev["height"])
-        new_para = (not same_page) or big_gap or (indented and broke_sentence)
+        # 页眉/页脚行与正文行不并段：margin 归属变化即切段（页眉页脚分离）
+        margin_switch = it.get("margin") != prev.get("margin")
+        # 行内大缝拆出的片段不并段（页边栏/装饰元素与正文不拼成一句）
+        frag_split = bool(it.get("x_gap_before"))
+        # 跨版式区（XY-cut 切出的区域）不并段；唯一例外是两个**窄栏区**之间的
+        # 栏底→栏顶续行（vgap 大幅为负）。通栏区（标题/摘要，span ≥ 0.6 页宽）
+        # 不参与跨区并段——边栏底部行在几何上与栏底同形，只能靠栏宽区分
+        cross_region = it.get("region") != prev.get("region")
+        both_narrow = (prev.get("rspan", 1.0) < 0.6 and it.get("rspan", 1.0) < 0.6)
+        col_wrap = same_page and both_narrow and vgap < -0.15 * (prev.get("ph") or 800)
+        new_para = ((not same_page) or big_gap or (indented and broke_sentence)
+                    or margin_switch or frag_split or (cross_region and not col_wrap))
         if new_para:
             paras.append(cur)
             cur = dict(it)
@@ -341,6 +323,15 @@ def merge_paragraphs(line_items):
         if (merged and merged[-1]["type"] == "caption" and p["type"] == "body"
                 and not merged[-1]["text"].rstrip().endswith(SENT_END)):
             prev = merged[-1]
+            vgap = p["bbox"][1] - prev["bbox"][3] if p["page"] == prev["page"] else None
+            both_narrow = (prev.get("rspan", 1.0) < 0.6 and p.get("rspan", 1.0) < 0.6)
+            absorbable = (p["page"] != prev["page"]
+                          or p.get("region") == prev.get("region")
+                          or (both_narrow and vgap is not None
+                              and vgap < -0.15 * (prev.get("ph") or 800)))
+            if not absorbable:
+                merged.append(p)
+                continue
             prev["parts"].extend(p.get("parts", [p]))
             prev["bbox"] = [min(prev["bbox"][0], p["bbox"][0]), min(prev["bbox"][1], p["bbox"][1]),
                             max(prev["bbox"][2], p["bbox"][2]), max(prev["bbox"][3], p["bbox"][3])]
@@ -372,17 +363,96 @@ def merge_paragraphs(line_items):
 
 # ---------- per-page processing ----------
 
+def _gaps(words, axis, min_gap):
+    """在 axis（'x' 或 'y'）方向上找所有“无词跨越”的间隙，按宽度降序。
+    任何词盒都不跨过该间隙——这是 XY-cut 的合法性条件。"""
+    if len(words) < 2:
+        return []
+    a1, a2 = (("x", "x2") if axis == "x" else ("y", "y2"))
+    ws = sorted(words, key=lambda w: w[a1])
+    out = []
+    max_end = ws[0][a2]
+    for i in range(1, len(ws)):
+        gap = ws[i][a1] - max_end
+        if gap >= min_gap:
+            out.append((max_end, ws[i][a1]))
+        max_end = max(max_end, ws[i][a2])
+    out.sort(key=lambda g: g[1] - g[0], reverse=True)
+    return out
+
+
+def xy_cut(words, page_width, depth=0):
+    """递归 XY-cut（Nagy & Seth 1984 的经典版式切分）：每个区域先尝试 x 切（栏），
+    再尝试 y 切（带）；候选间隙按宽度降序逐个尝试，直到两侧规模都合法；
+    超宽净缝（≥6×最小缝宽）允许切出极小侧（页边栏、页码等孤立元素）。
+    都切不动则该区域作为整体返回（内部再按行组织）。混排页上通栏摘要会横跨
+    任何栏间缝隙 → 页面级 x 切非法 → 先 y 切出通栏区与双栏区 → 双栏区再 x 切。
+    返回按阅读顺序排列的词区列表。"""
+    if len(words) < 12 or depth >= 8:
+        return [words]
+    min_side = max(4, int(0.03 * len(words)))
+    hs = sorted(w["y2"] - w["y"] for w in words)
+    h_med = hs[len(hs) // 2] if hs else 8.0
+    for axis, min_g in (("x", max(0.012 * page_width, 8.0)),
+                        ("y", max(1.1 * h_med, 5.0))):
+        for g in _gaps(words, axis, min_g):
+            side_req = 1 if (g[1] - g[0]) >= 6 * min_g else min_side
+            cut = (g[0] + g[1]) / 2
+            if axis == "x":
+                side_a = [w for w in words if w["x2"] <= cut]
+                side_b = [w for w in words if w["x"] >= cut]
+            else:
+                side_a = [w for w in words if w["y2"] <= cut]
+                side_b = [w for w in words if w["y"] >= cut]
+            if len(side_a) >= side_req and len(side_b) >= side_req \
+                    and len(side_a) + len(side_b) == len(words):
+                return xy_cut(side_a, page_width, depth + 1) + xy_cut(side_b, page_width, depth + 1)
+    return [words]
+
+
+def margin_zone_of(bbox, page_height):
+    if bbox[1] < 0.08 * page_height:
+        return "top"
+    if bbox[3] > 0.92 * page_height:
+        return "bottom"
+    return None
+
+
+def resolve_margins(items, total_pages):
+    """页眉页脚判定（跨页复现法）：页边带内的行，其文本（去数字归一化）在 ≥2 页
+    同一位置复现 → 判定为页眉/页脚（期刊页眉页脚逐页复现；正文行不会）。
+    单页文档退化为“页边带 + 短行”。一次性内容（摘要末行 DOI 注、段末短行）
+    不再被位置启发式误伤。"""
+    from collections import defaultdict
+    pages_of = defaultdict(set)
+    for it in items:
+        if it.get("margin_zone"):
+            key = re.sub(r"\d+", "", it["text"].lower()).strip()
+            pages_of[(it["margin_zone"], key)].add(it["page"])
+    for it in items:
+        zone = it.pop("margin_zone", None)
+        it["margin"] = None
+        if not zone:
+            continue
+        key = re.sub(r"\d+", "", it["text"].lower()).strip()
+        recurrent = len(pages_of.get((zone, key), ())) >= 2
+        short_single = total_pages == 1 and len(it["text"].split()) <= 8
+        if recurrent or short_single:
+            it["margin"] = zone
+
+
 def page_line_items(p):
     words = [w for w in p["words"] if not is_rotated(w) and w["x2"] >= 0.04 * p["width"]]
     if not words:
         return []
-    cols = detect_columns(words, p["width"], p["height"])
     all_h = sorted(w["y2"] - w["y"] for w in words)
     h_median = all_h[len(all_h) // 2] if all_h else 8.0
     items = []
-    for col in sorted(cols, key=lambda c: min(cx(w) for w in c) if c else 0):
-        col_lines = group_lines(col)
-        col_left = min(w["x"] for w in col)
+    # 递归 XY-cut 得到按阅读顺序排列的词区；每区内部行化
+    for ri, region in enumerate(xy_cut(words, p["width"])):
+        col_lines = group_lines(region, p["width"])
+        rspan = (max(w["x2"] for w in region) - min(w["x"] for w in region)) / p["width"]
+        col_left = min(w["x"] for w in region)
         i = 0
         while i < len(col_lines):
             grid = looks_like_table_grid(col_lines[i:i + 8])
@@ -391,7 +461,8 @@ def page_line_items(p):
                 bbox = line_bbox([w for ln in seg for w in ln])
                 items.append({"type": "table", "level": None, "text": grid, "bbox": bbox,
                               "height": median_height(col_lines[i]), "page": p["page"], "indent": 0.0,
-                              "margin": margin_of(bbox, p["height"])})
+                              "region": ri, "ph": p["height"], "rspan": rspan,
+                              "margin_zone": margin_zone_of(bbox, p["height"])})
                 i += min(8, len(col_lines[i:i + 8]))
                 continue
             ln = col_lines[i]
@@ -402,9 +473,17 @@ def page_line_items(p):
             typ, level, _ = classify_line(txt, h_median)
             indent = max(0.0, (min(w["x"] for w in ln) - col_left) / p["width"])
             bbox = line_bbox(ln)
-            items.append({"type": typ, "level": level, "text": txt, "bbox": bbox,
-                          "height": median_height(ln), "page": p["page"], "indent": indent,
-                          "margin": margin_of(bbox, p["height"])})
+            it = {"type": typ, "level": level, "text": txt, "bbox": bbox,
+                  "height": median_height(ln), "page": p["page"], "indent": indent,
+                  "region": ri, "ph": p["height"], "rspan": rspan,
+                  "margin_zone": margin_zone_of(bbox, p["height"])}
+            if ln[0].get("_xgap"):
+                it["x_gap_before"] = ln[0]["_xgap"]  # 行内大缝起点：禁止跨缝并段
+            if typ == "formula":
+                m = re.search(r"\((\d+[a-z]?)\)\s*$", txt)
+                if m:
+                    it["eq"] = m.group(1)
+            items.append(it)
     return items
 
 
@@ -420,13 +499,46 @@ def assign_ids(blocks):
         t = b["type"]
         if t == "heading" and b["text"].strip().lower() in ("references", "参考文献"):
             in_refs = True
-        if in_refs and t == "body":
+        if in_refs and t == "body" and not b.get("margin"):
             t = "reference"
             b["type"] = t
         key = PREFIX.get(t, "R")
         counters[key] += 1
         b["id"] = f"{key}{counters[key]}"
     return blocks
+
+
+# ---------- reference entry splitting ----------
+
+REF_SPLIT_RE = re.compile(r"(?<=[.!?])\s+(\d{1,3})\s+(?=[A-Z])")
+
+
+def split_reference_entries(blocks):
+    """数字编号式参考文献（RSC/ACS 等）：跨行/跨栏误并的条目按
+    '句末. 编号 作者大写姓氏' 模式拆成逐条条目。仅在 reference 块内生效。"""
+    out = []
+    for b in blocks:
+        if b["type"] != "reference" or not b.get("text"):
+            out.append(b)
+            continue
+        text = b["text"]
+        cuts = [m.start() for m in REF_SPLIT_RE.finditer(text)]
+        cuts = [c for c in cuts if text[c:].lstrip()[:4].split()[0].isdigit()]
+        if len(cuts) <= 0:
+            out.append(b)
+            continue
+        bounds = [0] + cuts + [len(text)]
+        for i in range(len(bounds) - 1):
+            piece = text[bounds[i]:bounds[i + 1]].strip()
+            if not piece:
+                continue
+            nb = dict(b)
+            nb["text"] = piece
+            if i > 0:
+                nb["id"] = b["id"] + f".{i}"
+                nb["split_from"] = b["id"]
+            out.append(nb)
+    return out
 
 
 # ---------- markdown rendering ----------
@@ -533,11 +645,17 @@ def parse_pdf(pdf, out_dir, force_ocr=False):
     items = []
     for p in pages:
         items.extend(page_line_items(p))
+    resolve_margins(items, len(pages))
     blocks = merge_paragraphs(items)
     blocks = assign_ids(blocks)
+    blocks = split_reference_entries(blocks)
     for b in blocks:
         b.pop("indent", None)
         b.pop("height", None)
+        b.pop("region", None)
+        b.pop("ph", None)
+        b.pop("rspan", None)
+        b.pop("x_gap_before", None)
         b["bbox"] = [round(v, 1) for v in b["bbox"]]
 
     counts = {}

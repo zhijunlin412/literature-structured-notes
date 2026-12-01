@@ -77,7 +77,7 @@ python /skills/weekly-skill/scripts/tex_build.py --project <工程目录> --out 
 
 ## 第 4 步：门禁与交付
 
-契约字段由 tex_check **自动填真实内容**（目标产物=主文件源码+编译产物路径、事实与来源映射=修改留痕+诊断映射、版本与边界=状态+门禁+限制），一般无需手写；只有要覆盖自动值时才写 `/app/work/contract_fill.json`（字段名→内容）。然后：
+契约字段由 tex_check **自动填真实内容**（目标产物=主文件源码+编译产物路径、事实与来源映射=**逐条结构化对象**［修改留痕逐项含 file/before/after/reason；诊断映射含静态诊断计数、编译状态、问题清单；交付物索引指向可独立复核的报告文件］、版本与边界=status/门禁/限制），一般无需手写；只有要覆盖自动值时才写 `/app/work/contract_fill.json`（字段名→内容）。然后：
 
 ```bash
 python /skills/weekly-skill/scripts/tex_check.py --project <工程目录> --main <主文件> \
@@ -88,11 +88,15 @@ python /skills/weekly-skill/scripts/tex_check.py --project <工程目录> --main
 
 五项门禁：静态诊断干净；编译三态（clean/failed/unavailable）；无 "??"（有 PDF 用 pdftotext 真实抽取，无 PDF 用静态引用闭合替代判定）；必填项非空；交付物是含完整 document 环境的可编辑 .tex。
 
+**落位与预览（tex_check 自动完成）**：最终源码树（排除 aux/log 等中间文件）复制到 `/app/output/project_src/`，编译 PDF 复制到 `/app/output/`，并用 pdftoppm 渲染前 3 页 PNG 预览（`preview-*.png`）——评审可直接在 /app/output 复核，无需进入工程目录。任一步失败只记 note 且如实说明，不影响门禁结论。
+
+**审计报告（tex_check 自动生成 `/app/output/audit_report.md`）**：逐条错误的类型（错误分类表中文名＋class id）/文件:行号/出错行/修复指引，编译轮次与命令序列，修改留痕（前/后/原因），问题与限制——评审无需读 JSON 即可逐条核对每次修改的依据。
+
 **状态语义（诚实）**：`complete` = 静态干净+编译干净+门禁全过；`partial` = 静态全过但编译未验证（本环境无编译器）等中间态，限制写入 limitations；`failed` = 静态或编译仍有错。**没有 PDF 就没有 PDF**，禁止编造编译状态。契约字段缺失会在 result.json 显式标 `contract.missing`——尽量别缺。
 
 ## 输出契约
 
-- 交付物：工程源码（原地修改或新生成）+ 有编译器时 `build/main.pdf` + `/app/work/lint_report.json`（静态诊断）+ `/app/work/build_report.json`（编译诊断）+ `manifest.json`（引擎/宏包版本/命令/轮次）+ `result.json`。
+- 交付物：工程源码（原地修改或新生成）+ `/app/output/project_src/`（源码树副本）+ 有编译器时 `/app/output/<主文件>.pdf` 与 `/app/output/preview-*.png`（前 3 页渲染预览）+ `/app/output/audit_report.md`（逐条审计报告）+ `/app/work/lint_report.json`（静态诊断）+ `/app/work/build_report.json`（编译诊断）+ `manifest.json`（引擎/宏包版本/命令/轮次）+ `result.json`。
 - 复现：他人按 manifest 的引擎与宏包版本、相同命令序列即可得到同一 PDF。
 
 ## 异常处理

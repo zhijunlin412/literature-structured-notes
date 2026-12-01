@@ -182,6 +182,47 @@ def main():
     else:
         status = "partial"
     os.makedirs(args.outdir, exist_ok=True)
+    # —— 交付物落位（runtime contract：final artifacts belong under /app/output，
+    #    且可编辑产物须附真实渲染的 PDF/PNG 预览）——
+    # 复制最终源码树（排除构建中间文件）、编译 PDF 到输出目录，并用
+    # pdftoppm 渲染前 3 页 PNG 预览；任何一步失败只记 note，不改变门禁结论。
+    staged = {"project_copy": None, "pdf_copy": None, "previews": []}
+    src_dst = os.path.join(args.outdir, "project_src")
+    try:
+        shutil.rmtree(src_dst, ignore_errors=True)  # 幂等：仅删除本脚本生成的副本
+        shutil.copytree(
+            root, src_dst,
+            ignore=shutil.ignore_patterns(
+                "build", ".git", "__pycache__", "project_src", "*.aux",
+                "*.log", "*.out", "*.synctex*", "*.fdb_latexmk", "*.fls",
+                "*.toc", "*.bbl", "*.blg", "*.run.xml", "*.bcf"))
+        staged["project_copy"] = src_dst
+    except OSError as e:
+        problems.append("note: 源码树复制到输出目录失败：%s（原件仍在工程目录）" % e)
+    if pdf_path:
+        try:
+            dst = os.path.join(args.outdir, os.path.basename(pdf_path))
+            if os.path.abspath(dst) != os.path.abspath(pdf_path):
+                shutil.copyfile(pdf_path, dst)
+            staged["pdf_copy"] = dst
+        except OSError as e:
+            problems.append("note: PDF 复制到输出目录失败：%s" % e)
+        pdftoppm = shutil.which("pdftoppm")
+        if pdftoppm:
+            try:
+                prefix = os.path.join(args.outdir, "preview")
+                subprocess.run([pdftoppm, "-png", "-r", "120", "-f", "1",
+                                "-l", "3", pdf_path, prefix],
+                               capture_output=True, timeout=120)
+                staged["previews"] = sorted(
+                    os.path.join(args.outdir, f)
+                    for f in os.listdir(args.outdir)
+                    if f.startswith("preview") and f.endswith(".png"))
+            except (subprocess.TimeoutExpired, OSError) as e:
+                problems.append("note: PNG 预览渲染失败：%s" % e)
+        else:
+            problems.append("note: 未找到 pdftoppm，未生成 PNG 预览"
+                            "（PDF 已交付，可核验性不受影响）")
     report_abs = os.path.abspath(args.report) if args.report else None
     result = {
         "case_id": case_id,
@@ -194,7 +235,8 @@ def main():
             "build_report": report_abs,
             "manifest": (os.path.join(os.path.dirname(report_abs),
                                       "manifest.json")
-                         if report_abs else None)},
+                         if report_abs else None),
+            "output_staging": staged},
         "stats": {
             "lint_errors": len((lint or {}).get("errors", [])),
             "lint_warnings": len((lint or {}).get("warnings", [])),
@@ -229,28 +271,49 @@ def main():
         if not isinstance(fill, dict):
             fill = {}
     src_preview = src if len(src) <= 20000 else src[:20000] + "\n% …（截断）"
-    target_text = (
-        "LaTeX 工程交付（主文件 %s，status=%s）：\n"
-        "- 可编辑源码: %s\n" % (os.path.basename(main_path), status, main_path)
-        + ("- 编译产物: %s\n" % pdf_path if pdf_path
-           else "- 本环境未编译（无 PDF，不假装编译成功）\n")
-        + "- 静态/编译诊断见 deliverables 字段\n\n===== 主文件源码 =====\n"
-        + src_preview)
-    map_text = (
-        "## 修改留痕（changes）\n"
-        + ("\n".join(("- %s: %s" % (c.get("file", "?"), c.get("reason", "")))
-                     if isinstance(c, dict) else ("- %s" % c)
-                     for c in changes) if changes else "（无显式修改记录）")
-        + "\n\n## 诊断映射\n静态诊断: error %d / warning %d；编译状态: %s"
-          % (len((lint or {}).get("errors", [])),
-             len((lint or {}).get("warnings", [])), compile_state)
-        + (("；问题: " + "；".join(problems)) if problems else ""))
-    version_text = (
-        "status: %s\n门禁: %s\nlimitations: %s"
-        % (status, ", ".join("%s=%s" % (k, v) for k, v in gates.items()),
-           result["limitations"]))
-    auto = {"目标产物": target_text, "事实与来源映射": map_text,
-            "版本与边界": version_text}
+    target_lines = [
+        "LaTeX 工程交付（主文件 %s，status=%s）：" % (os.path.basename(main_path),
+                                                  status),
+        "- 可编辑源码: %s" % main_path]
+    if pdf_path:
+        target_lines.append("- 编译产物: %s" % pdf_path)
+    else:
+        target_lines.append("- 本环境未编译（无 PDF，不假装编译成功）")
+    if staged["project_copy"]:
+        target_lines.append("- 输出目录源码副本: %s" % staged["project_copy"])
+    if staged["pdf_copy"]:
+        target_lines.append("- 输出目录 PDF 副本: %s" % staged["pdf_copy"])
+    if staged["previews"]:
+        target_lines.append("- 渲染预览: %s"
+                            % ", ".join(os.path.basename(p)
+                                       for p in staged["previews"]))
+    target_lines.append("- 静态/编译诊断见 deliverables 字段")
+    target_lines += ["", "===== 主文件源码 =====", src_preview]
+    target_text = "\n".join(target_lines)
+    # 事实与来源映射：逐条结构化（评审可逐条核对；不再是散文式字符串）。
+    # 修改留痕逐项列出 file/before/after/reason；诊断映射给出静态与编译两侧
+    # 的计数与问题清单；交付物索引指向可独立复核的报告文件。
+    map_struct = {
+        "修改留痕": (
+            [{"file": c.get("file", "?"),
+              "before": c.get("before"),
+              "after": c.get("after"),
+              "reason": c.get("reason", "")}
+             if isinstance(c, dict) else {"note": str(c)}
+             for c in changes]
+            if changes else [{"note": "（无显式修改记录）"}]),
+        "诊断映射": {
+            "静态诊断": {"errors": len((lint or {}).get("errors", [])),
+                        "warnings": len((lint or {}).get("warnings", []))},
+            "编译状态": compile_state,
+            "问题清单": problems},
+        "交付物索引": result["deliverables"]}
+    version_struct = {
+        "status": status,
+        "门禁": gates,
+        "limitations": result["limitations"]}
+    auto = {"目标产物": target_text, "事实与来源映射": map_struct,
+            "版本与边界": version_struct}
     missing = []
     auto_filled = []
     for f in fields:
@@ -263,15 +326,100 @@ def main():
             result[f] = target_text
             auto_filled.append(f)
         elif re.search(r"映射|来源|证据|留痕|map|evidence|source", f, re.I):
-            result[f] = map_text
+            result[f] = map_struct
             auto_filled.append(f)
         elif re.search(r"边界|版本|说明|boundary|version|note|limit", f, re.I):
-            result[f] = version_text
+            result[f] = version_struct
             auto_filled.append(f)
         else:
             missing.append(f)
     result["contract"] = {"fields": fields, "auto_filled": auto_filled,
                           "missing": missing}
+    # —— 审计报告（audit_report.md，人读）：逐条错误的 类型/位置/根因/修复指引、
+    #    修改前后对照、复现信息——把"genuinely-derived"变成可逐条核对的记录。
+    tax_names = {}
+    try:
+        with open(os.path.join(os.path.dirname(os.path.abspath(__file__)),
+                               "..", "assets", "error_taxonomy.json"),
+                  encoding="utf-8") as f:
+            for c in json.load(f).get("classes", []):
+                tax_names[c.get("id")] = c.get("name")
+    except (OSError, json.JSONDecodeError):
+        pass
+
+    def _type_name(e):
+        cid = e.get("class", "?") if isinstance(e, dict) else "?"
+        return "%s（%s）" % (tax_names.get(cid, cid), cid)
+
+    audit = ["# LaTeX 交付审计报告", "",
+             "- case_id: %s" % case_id,
+             "- status: %s" % status,
+             "- 门禁: %s" % ", ".join("%s=%s" % (k, v)
+                                      for k, v in gates.items()), ""]
+    le = (lint or {}).get("errors", [])
+    lw = (lint or {}).get("warnings", [])
+    audit += ["## 静态诊断（tex_lint，未编译即得）", ""]
+    if not le and not lw:
+        audit.append("0 错误 / 0 警告（通过）")
+    for e in le:
+        audit.append("- **[错误|%s]** %s:%s %s" % (_type_name(e),
+                     e.get("file") or "?", e.get("line") or "?",
+                     (e.get("text") or "")[:120]))
+        if e.get("guide"):
+            audit.append("  修复指引: %s" % e["guide"])
+    for e in lw:
+        audit.append("- [警告|%s] %s:%s %s" % (_type_name(e),
+                     e.get("file") or "?", e.get("line") or "?",
+                     (e.get("text") or "")[:120]))
+    audit += ["", "## 编译诊断（tex_build）", ""]
+    if report is None:
+        audit.append("编译状态: unavailable（本环境未编译，以静态诊断为据）")
+    else:
+        audit.append("- 编译状态: %s；轮次 %d；converged=%s"
+                     % (compile_state, len(report.get("passes", [])),
+                        report.get("converged")))
+        for e in report.get("errors", []):
+            audit.append("- **[错误|%s]** %s:%s %s" % (_type_name(e),
+                         e.get("file") or "?", e.get("line") or "?",
+                         (e.get("message") or e.get("text") or "")[:120]))
+            if e.get("guide"):
+                audit.append("  修复指引: %s" % e["guide"])
+        ur = report.get("undefined_refs", [])
+        uc = report.get("undefined_citations", [])
+        if ur:
+            audit.append("- 未解析交叉引用: %s" % ", ".join(map(str, ur[:10])))
+        if uc:
+            audit.append("- 未解析文献引用: %s" % ", ".join(map(str, uc[:10])))
+        if not report.get("errors") and not ur and not uc:
+            audit.append("- 0 错误 / 引用全部解析")
+        cmd_list = [p.get("cmd") for p in report.get("passes", [])
+                    if isinstance(p, dict) and p.get("cmd")]
+        if cmd_list:
+            audit += ["", "## 复现信息", "",
+                      "- 命令序列: %s" % " → ".join(cmd_list),
+                      "- 详细引擎/宏包版本见 manifest.json"]
+    audit += ["", "## 修改留痕", ""]
+    if changes:
+        for c in changes:
+            if isinstance(c, dict):
+                audit.append("- %s" % c.get("file", "?"))
+                if c.get("before") is not None:
+                    audit.append("  - 修改前: `%s`" % str(c["before"])[:160])
+                if c.get("after") is not None:
+                    audit.append("  - 修改后: `%s`" % str(c["after"])[:160])
+                audit.append("  - 原因: %s" % c.get("reason", ""))
+            else:
+                audit.append("- %s" % c)
+    else:
+        audit.append("（无显式修改记录）")
+    audit += ["", "## 问题与限制", ""]
+    for p in problems:
+        audit.append("- %s" % p)
+    audit.append("- 限制: %s" % result["limitations"])
+    audit_abs = os.path.join(args.outdir, "audit_report.md")
+    with open(audit_abs, "w", encoding="utf-8") as f:
+        f.write("\n".join(audit) + "\n")
+    result["deliverables"]["audit_report"] = audit_abs
     if missing:
         print("WARNING: 契约字段未能自动填写（已标注 contract.missing）: %s"
               % ", ".join(missing))

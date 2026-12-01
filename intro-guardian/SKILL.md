@@ -58,7 +58,7 @@ python /skills/weekly-skill/scripts/intro_pipeline.py --work /app/work --out /ap
 
 ### 第 5 步：交付物（脚本已生成，核对即可）
 
-`/app/output` 下：`introduction.md`（连贯段落成稿 + 按首现顺序编号的文献表——中文成稿按 GB/T 7714 带 [J] 标识，英文成稿按英文期刊惯例）、`references.bib`、`result.json`（case_id、status、契约字段已自动填入成稿全文/证据映射/版本边界）、`report.md`（转述-证据对照、推导链）。如需覆盖契约字段的自动值，写 `work/contract_fill.json`（字段名→内容）后重跑。
+`/app/output` 下：`introduction.md`（连贯段落成稿 + 按首现顺序编号的文献表——中文成稿按 GB/T 7714 带 [J] 标识，英文成稿按英文期刊惯例）、`references.bib`、`result.json`（case_id、status、契约字段已自动填入：成稿全文/结构化证据映射——转述证据绑定、空白推导、贡献锚点对照、引用元数据逐条可核对/版本边界）、`report.md`（审计报告：转述-证据对照、推导链、贡献锚点对照、引用元数据核对表、复现信息）。如需覆盖契约字段的自动值，写 `work/contract_fill.json`（字段名→内容）后重跑。
 
 ## 异常处理
 

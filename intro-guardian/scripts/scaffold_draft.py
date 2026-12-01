@@ -94,9 +94,9 @@ def main():
             "本文件由 scaffold_draft.py 生成：只需填写散文字段，另存为 draft.json 后重跑流水线。",
             "background[i].text：背景句（2-4 句，citations 填文献 key；空话套话必须同句带引用或具体对象）。",
             "related_work.groups：把'待分组'里的文献按问题/方法路线拆成 2-4 组，给每组写 dimension 与 comparison（同维度取舍/适用条件/局限）。",
-            "每篇文献的 claim 是你写的转述句；evidence.quote 必须从 candidates 里**整句照抄**（check 逐字核验，改写即 error）。",
-            "gap[i].statement：研究空白；derived_from 填推出它所依据的文献 key；属于作者判断的把 status 改为 author_judgment。",
-            "contributions[i].statement：贡献句；数字必须能在 anchor_text 中找到（与他文比较的数字须把该文献 key 填入 citations）。",
+            "每篇文献的 claim 是你写的转述句（句中数字必须出自该文献原文）；evidence.quote 必须从 candidates 里**整句照抄**（check 逐字核验，改写即 error）；role 填引用功能（背景脉络/方法基础/对比基准），route 填方法路线、limitation 填局限（供综合矩阵复核）。",
+            "gap[i].statement：研究空白（具体指到缺口，不写'相关研究较少'式空话）；derived_from 填推出它所依据的文献 key，basis 必须写明推导说明；属于作者判断的把 status 改为 author_judgment。",
+            "contributions[i].statement：贡献句；数字必须能在 anchor_text 中找到（与他文比较的数字须把该文献 key 填入 citations）；addresses 填该贡献填补的空白序号（如 [1]）。",
             "填完后删除所有 candidates / anchor_text / _填写说明 字段亦可（check 会忽略它们），留着不影响校验。",
         ],
         "background": [
@@ -113,6 +113,7 @@ def main():
                     {"key": w.get("key"),
                      "title": w.get("title"),
                      "claim": "",
+                     "role": "", "route": "", "limitation": "",
                      "evidence": {"quote": "",
                                   "candidates": candidate_quotes(w.get("text") or "", a.max_quotes)}}
                     for w in works
@@ -126,9 +127,9 @@ def main():
         "contributions": [
             {"statement": "", "anchor": x.get("id"),
              "anchor_text": (x.get("text") or "")[:200],
-             "citations": [], "evidence_note": ""}
+             "citations": [], "addresses": [], "evidence_note": ""}
             for x in anchors
-        ] or [{"statement": "", "anchor": "", "citations": [],
+        ] or [{"statement": "", "anchor": "", "citations": [], "addresses": [],
                "evidence_note": "底稿无锚点：贡献只写方法层面并注明'结果待补'"}],
         "human_review": [],
         "uncertainty": [],

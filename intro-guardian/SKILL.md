@@ -17,11 +17,11 @@ description: 引言与相关工作写作（中英文学术论文）。流水线�
 ## 四条硬标准
 
 1. **立得住**：背景必须指向真实研究脉络与具体问题。空话套话（"近年来受到广泛关注"类）单独出现 = error；要么删掉，要么同句带引用或具体对象。
-2. **分得清**：相关工作必须按问题/方法路线**分组**；每段有**主题句**（`topic`：该组工作共同回答的问题），组末比较句必须回答两点——这些工作**合起来确立了什么**、**还缺什么**（缺口就是通向研究空白的桥）；不接受逐篇摘要拼接。每条转述必须逐字绑定**被引那一篇**的原文（`evidence.quote` 逐孔子串核验，引错篇也是 error）。
+2. **分得清**：相关工作必须按问题/方法路线**分组**；每段有**主题句**（`topic`：该组工作共同回答的问题），组末比较句必须回答两点——这些工作**合起来确立了什么**、**还缺什么**（缺口就是通向研究空白的桥）；不接受逐篇摘要拼接。每条转述必须逐字绑定**被引那一篇**的原文（`evidence.quote` 逐孔子串核验，引错篇也是 error），**转述句中的每个数字必须出自该文献原文**（数字锚定，与贡献同规）。每篇文献另填三个复核字段：`role`（引用功能：背景脉络/方法基础/对比基准，对应 SciCite 引用功能分类）、`route`（方法路线）、`limitation`（局限/适用条件）——脚本据此生成综合矩阵，分组依据可独立复核。
 
 **逻辑链要求（不是连接词，是句间内在关系）**：背景段必须按"**问题→应对→对象→矛盾**"逐层收窄——每句在内容上承接上一句：由宏观问题引出应对路线，由路线收窄到本文对象，由对象引出核心矛盾，矛盾即本文问题。每句背景必须在 draft 里声明 `move`（问题/应对/对象/矛盾），check 校验收窄顺序；动笔前先想好"这句话回答了上一句留下的什么问题"，想不出来就说明这句不该在这里。
-3. **说得实**：空白必须 `derived_from` 已引文献的缺口并写明推导依据；属于作者判断的标 `author_judgment`，不许伪装成文献结论。
-4. **对得上**：每条贡献挂到底稿锚点（方法/结果/图表），贡献中的**数字必须能在锚点事实中找到**；与他文比较的数字必须在该贡献的 `citations` 中给出文献——材料里没有的数据不许出现。
+3. **说得实**：空白必须 `derived_from` 已引文献的缺口且 `basis` 写明推导说明（derived 必填）；空白要具体指到哪条路线/哪个前提/哪种方法存在缺口，"相关研究较少""有待进一步研究"式空泛表述会被拦；属于作者判断的标 `author_judgment`，不许伪装成文献结论。
+4. **对得上**：每条贡献挂到底稿锚点（方法/结果/图表），贡献中的**数字必须能在锚点事实中找到**；与他文比较的数字必须在该贡献的 `citations` 中给出文献——材料里没有的数据不许出现。每条贡献用 `addresses` 声明填补哪条空白（如 `[1]`）——占据空白要求贡献与已立空白一一对应，未覆盖的空白在报告中如实标为开放问题。
 
 **用词科学性（脚本按语种自动检查，warning 级）**：性能评价形容词（优异/卓越/显著/excellent/outstanding/remarkable 类）**同句必须有定量数据**支撑，否则改为中性表述；绝对化与首创断言（首次/首创/填补空白/国际领先、for the first time/unprecedented/breakthrough 类）一律告警——必须能在材料中找到依据，否则改为限定表述（如"据我们所知"）。动词强度按证据分级：已证实用"表明/证实"（show/demonstrate），初步证据用"初步表明"（suggest/preliminary），前景用"有望"（hold promise），作者判断标"认为"。
 
@@ -46,9 +46,9 @@ python /skills/weekly-skill/scripts/intro_pipeline.py --work /app/work --out /ap
 把 `draft.skeleton.json` 另存为 `work/draft.json`，只填散文：
 
 - `background[i].text`：2-4 句背景，**按"问题→应对→对象→矛盾"逐层收窄**（骨架已按此预排 `move` 字段，保持顺序、不要调换），`citations` 填文献 key；每句内容必须承接上一句留下的问题（见"逻辑链要求"）；
-- `related_work.groups`：把"待分组"的文献按问题/方法路线拆成 2-4 组，每组写 `dimension`、**`topic`（主题句：该组工作共同回答的问题，置于组段之首）**与 `comparison`（先答"合起来确立了什么"、再答"还缺什么"）；每篇文献写 `claim` 转述句，`evidence.quote` 从该篇 `candidates` 里**整句照抄**一句；
-- `gap[i]`：`statement` 写空白，`derived_from` 填依据的文献 key 与 `basis` 推导说明；属于作者判断的改 `status: author_judgment`；
-- `contributions[i].statement`：贡献句，数字必须出自 `anchor_text`（与他文比较的数字须把该文献 key 填入 `citations`）。
+- `related_work.groups`：把"待分组"的文献按问题/方法路线拆成 2-4 组，每组写 `dimension`、**`topic`（主题句：该组工作共同回答的问题，置于组段之首）**与 `comparison`（先答"合起来确立了什么"、再答"还缺什么"）；每篇文献写 `claim` 转述句（句中数字必须出自该文献原文），`evidence.quote` 从该篇 `candidates` 里**整句照抄**一句，并填 `role`（背景脉络/方法基础/对比基准）、`route`（方法路线）、`limitation`（局限）；
+- `gap[i]`：`statement` 写空白（具体指到缺口），`derived_from` 填依据的文献 key，`basis` 必填推导说明；属于作者判断的改 `status: author_judgment`；
+- `contributions[i].statement`：贡献句，数字必须出自 `anchor_text`（与他文比较的数字须把该文献 key 填入 `citations`）；`addresses` 填该贡献填补的空白序号（如 `[1]`）。
 
 `candidates`、`anchor_text`、`_填写说明` 字段留着不影响校验（check 会忽略），也可删。
 
@@ -75,9 +75,10 @@ python /skills/weekly-skill/scripts/intro_pipeline.py --work /app/work --out /ap
 ## 提交前自查清单
 
 - [ ] 流水线第一遍已生成骨架（防超时白卷）
-- [ ] 每条转述的 quote 逐字来自被引那一篇的 candidates（check 通过）
+- [ ] 每条转述的 quote 逐字来自被引那一篇的 candidates，转述数字全部出自该文献原文（check 通过）
 - [ ] 背景无空话句（或已带引用/具体对象）
-- [ ] 每条空白有 derived_from 链或标 author_judgment
-- [ ] 每条贡献挂锚点，数字全部能在锚点事实中找到
+- [ ] 每条空白有 derived_from 链与 basis 推导说明（或标 author_judgment），无"相关研究较少"式空泛表述
+- [ ] 每条贡献挂锚点，数字全部能在锚点事实中找到，addresses 已标填补的空白序号
+- [ ] 每篇文献 role/route/limitation 已填（综合矩阵不缺列）
 - [ ] 库内文献使用与否都有交代（未引用的在报告说明原因）
 - [ ] 没有誊写脚本产物；result.json 的契约字段已自动填好；status 诚实

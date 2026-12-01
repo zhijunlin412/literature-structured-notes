@@ -281,9 +281,19 @@ def main():
         "贡献锚点对照": ([
             {"statement": c.get("statement", ""),
              "anchor": c.get("anchor", ""),
-             "citations": c.get("citations", [])}
+             "citations": c.get("citations", []),
+             "addresses": c.get("addresses", [])}
             for c in contrib_items
         ] or [{"note": "（无贡献条目）"}]),
+        "综合矩阵": ([
+            {"dimension": g.get("dimension", ""),
+             "works": [{"key": w.get("key"),
+                        "role": w.get("role", ""),
+                        "route": w.get("route", ""),
+                        "limitation": w.get("limitation", "")}
+                       for w in g["works"]]}
+            for g in groups
+        ] or [{"note": "（无相关工作分组）"}]),
         "引用元数据": ([
             {"key": k, "authors": works[k].get("authors", []),
              "year": works[k].get("year", ""),
@@ -354,12 +364,38 @@ def main():
         for c in contrib_items:
             cites = f"；引文 {c.get('citations')}" if c.get("citations") else ""
             rep.append(f"- {c.get('statement','')} ⇒ 底稿锚点 {c.get('anchor','')}{cites}")
+    if groups:
+        rep.append("## 综合矩阵（分组依据可独立复核）\n")
+        for gi, g in enumerate(groups, 1):
+            rep.append(f"### 组 {gi}：{g.get('dimension','?')}\n")
+            rep.append("| 文献 | 引用功能 | 转述要点 | 方法路线 | 局限 |")
+            rep.append("|---|---|---|---|---|")
+            for w in g["works"]:
+                claim = (w.get("claim") or "").replace("|", "｜")
+                rep.append(f"| {w.get('key')} | {w.get('role') or '—'} | {claim[:60]} | {w.get('route') or '—'} | {w.get('limitation') or '—'} |")
+            rep.append("")
+    if gap_items:
+        rep.append("## 空白—贡献对照（占据空白）\n")
+        for i, g in enumerate(gap_items, 1):
+            addr = [j + 1 for j, c in enumerate(contrib_items)
+                    if isinstance(c.get("addresses"), list) and i in c["addresses"]]
+            tag = ("由贡献 " + ", ".join("(%d)" % j for j in addr) + " 填补" if addr
+                   else "（本文未覆盖，保留为开放问题）")
+            rep.append(f"- 空白{i}：{g.get('statement','')} → {tag}")
     rep.append("## 引用元数据核对表\n")
     rep.append("| # | key | 作者 | 年份 | 来源 | DOI |")
     rep.append("|---|---|---|---|---|---|")
     for i, k in enumerate(order, 1):
         w = works[k]
         rep.append(f"| [{i}] | {k} | {fmt_authors_gbt(w.get('authors', []))} | {w.get('year','')} | {w.get('venue','')} | {w.get('doi','—')} |")
+    rep.append("\n## 效率与核验量化\n")
+    cp = check.get("checks_performed") or {}
+    rep.append(f"- 脚本确定性核验：转述逐字绑定 {cp.get('quote_bindings', 0)} 条；"
+               f"转述数字锚定 {cp.get('claim_number_checks', 0)} 处；"
+               f"贡献数字锚定 {cp.get('contribution_number_checks', 0)} 处；"
+               f"元数据合理性 {cp.get('metadata_checks', 0)} 篇；分组 {cp.get('groups_checked', 0)} 组")
+    rep.append(f"- 人工只需处理：error {result['stats']['check_errors']} 条、warning {result['stats']['check_warnings']} 条；"
+               "其余核对已由脚本完成，无需逐条人工回查")
     rep.append("\n## 复现信息\n")
     rep.append("本报告由 intro_pipeline.py 确定性生成（parse_materials → scaffold_draft → check_intro → assemble_intro），"
                "无随机步骤；同一份 draft.json 与文献库重跑得到逐字节相同的结果。")

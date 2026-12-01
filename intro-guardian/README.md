@@ -22,7 +22,7 @@
 | `scripts/parse_materials.py` | 独立清点底稿锚点与文献库（外部分母） |
 | `scripts/scaffold_draft.py` | 生成草稿骨架：候选证据句（缩写保护切句）+ 贡献槽位 + 逻辑链字段 |
 | `scripts/check_intro.py` | 机器校验：逐字绑定/空话/推导链/数字锚定/覆盖/分组/逻辑链/标点/双语语域/科学用词 |
-| `scripts/assemble_intro.py` | 连贯段落成稿（中英标题与文献表格式自动切换）+ references.bib + result.json + 报告 |
+| `scripts/assemble_intro.py` | 连贯段落成稿（中英标题与文献表格式自动切换）+ references.bib + result.json（契约字段结构化：转述证据绑定/空白推导/贡献锚点对照/引用元数据逐条可核对）+ 审计报告 |
 
 ## 最小流程
 

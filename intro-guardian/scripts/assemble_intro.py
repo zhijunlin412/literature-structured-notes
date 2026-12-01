@@ -4,8 +4,8 @@
 成稿为**连贯段落**（不是一句一行）：背景一段、每个相关工作组一段（各工作转述
 +同维度比较句）、空白与本文工作一段、贡献分条。引用编号按正文首次出现顺序由脚本
 确定性分配（模型不编号）；文献表按 GB/T 7714 期刊格式生成，并同时输出
-references.bib。契约字段缺省时由脚本自动填入真实内容（成稿全文/证据映射/版本边界），
-Agent 的 --contract-fill 可逐字段覆盖。
+references.bib。契约字段缺省时由脚本自动填入真实结构化内容（成稿全文/逐条
+证据映射/版本边界），Agent 的 --contract-fill 可逐字段覆盖。
 
 用法:
   python assemble_intro.py --case /input/case.json --case-id demo \
@@ -263,32 +263,48 @@ def main():
         "sources": draft.get("sources", []),
     }
 
-    # —— 契约字段：脚本自动填真实内容，Agent 可逐字段覆盖 ——
-    map_lines = ["## 转述—证据逐字绑定", ""]
-    for m in result["evidence_map"]:
-        map_lines.append(f"- [{m['key']}] {m['claim']}")
-        map_lines.append(f"  逐字证据：“{m['quote']}”")
-    if draft.get("gap"):
-        map_lines += ["", "## 空白推导链", ""]
-        for g in gap_items:
-            map_lines.append(f"- {g.get('statement','')}（依据 {g.get('derived_from')}；{g.get('basis','')}；{g.get('status','derived')}）")
-    if draft.get("contributions"):
-        map_lines += ["", "## 贡献—锚点对照", ""]
-        for c in contrib_items:
-            map_lines.append(f"- {c.get('statement','')} ⇒ 底稿锚点 {c.get('anchor','')}")
-    map_text = "\n".join(map_lines)
-    version_lines = [
-        f"status: {status}",
-        f"机器校验: error {result['stats']['check_errors']} / warning {result['stats']['check_warnings']}",
-        f"引用覆盖: {len(order)}/{len(works)} 篇",
-        "交付文件: introduction.md（成稿）、references.bib（文献库）、report.md（审计报告）、result.json（本文件）",
-    ]
-    if draft.get("uncertainty"):
-        version_lines.append("不确定项: " + "；".join(str(x) for x in draft["uncertainty"]))
-    if draft.get("human_review"):
-        version_lines.append("待人工复核: " + "；".join(str(x) for x in draft["human_review"]))
-    version_text = "\n".join(version_lines)
-    auto = {"目标产物": manuscript, "事实与来源映射": map_text, "版本与边界": version_text}
+    # —— 契约字段：脚本自动填真实内容（结构化、逐条可核对），Agent 可逐字段覆盖 ——
+    # 事实与来源映射：转述证据绑定 / 空白推导 / 贡献锚点对照 / 引用元数据 / 交付物索引，
+    # 每项都是独立条目，评审可逐条回到来源复核（不再是散文式字符串）。
+    map_struct = {
+        "转述证据绑定": ([
+            {"key": m["key"], "转述": m["claim"], "逐字证据": m["quote"]}
+            for m in result["evidence_map"]
+        ] or [{"note": "（无相关工作转述）"}]),
+        "空白推导": ([
+            {"statement": g.get("statement", ""),
+             "derived_from": g.get("derived_from", []),
+             "basis": g.get("basis", ""),
+             "status": g.get("status", "derived")}
+            for g in gap_items
+        ] or [{"note": "（无研究空白条目）"}]),
+        "贡献锚点对照": ([
+            {"statement": c.get("statement", ""),
+             "anchor": c.get("anchor", ""),
+             "citations": c.get("citations", [])}
+            for c in contrib_items
+        ] or [{"note": "（无贡献条目）"}]),
+        "引用元数据": ([
+            {"key": k, "authors": works[k].get("authors", []),
+             "year": works[k].get("year", ""),
+             "venue": works[k].get("venue", ""),
+             "doi": works[k].get("doi", "")}
+            for k in order
+        ] or [{"note": "（无引用）"}]),
+        "交付物索引": {"成稿": "introduction.md", "文献库": "references.bib",
+                    "审计报告": "report.md", "结构化结果": "result.json"},
+    }
+    version_struct = {
+        "status": status,
+        "机器校验": {"errors": result["stats"]["check_errors"],
+                   "warnings": result["stats"]["check_warnings"]},
+        "引用覆盖": {"已引用": len(order), "库内总数": len(works)},
+        "交付文件": ["introduction.md（成稿）", "references.bib（文献库）",
+                  "report.md（审计报告）", "result.json（结构化结果）"],
+        "不确定项": [str(x) for x in draft["uncertainty"]] if draft.get("uncertainty") else ["（无）"],
+        "待人工复核": [str(x) for x in draft["human_review"]] if draft.get("human_review") else ["（无）"],
+    }
+    auto = {"目标产物": manuscript, "事实与来源映射": map_struct, "版本与边界": version_struct}
 
     contract = (case.get("output_contract") or case.get("output_fields")
                 or case.get("outputs") or [])
@@ -308,9 +324,9 @@ def main():
         elif re.search(r"产物|成稿|引言|introduction|deliverable|manuscript", f_, re.I):
             result[f_] = manuscript
         elif re.search(r"映射|来源|证据|map|evidence|source", f_, re.I):
-            result[f_] = map_text
+            result[f_] = map_struct
         elif re.search(r"边界|版本|说明|boundary|version|note", f_, re.I):
-            result[f_] = version_text
+            result[f_] = version_struct
         else:
             missing.append(f_)
     result["contract"] = {"fields": fields, "auto_filled": [f_ for f_ in fields if f_ not in fill and f_ not in missing],
@@ -331,7 +347,22 @@ def main():
     if draft.get("gap"):
         rep.append("## 空白推导链\n")
         for g in gap_items:
-            rep.append(f"- {g.get('statement','')}（源自 {g.get('derived_from')}；{g.get('basis','')}）")
+            status_tag = f"；{g.get('status','derived')}"
+            rep.append(f"- {g.get('statement','')}（源自 {g.get('derived_from')}；{g.get('basis','')}{status_tag}）")
+    if draft.get("contributions"):
+        rep.append("## 贡献—锚点对照\n")
+        for c in contrib_items:
+            cites = f"；引文 {c.get('citations')}" if c.get("citations") else ""
+            rep.append(f"- {c.get('statement','')} ⇒ 底稿锚点 {c.get('anchor','')}{cites}")
+    rep.append("## 引用元数据核对表\n")
+    rep.append("| # | key | 作者 | 年份 | 来源 | DOI |")
+    rep.append("|---|---|---|---|---|---|")
+    for i, k in enumerate(order, 1):
+        w = works[k]
+        rep.append(f"| [{i}] | {k} | {fmt_authors_gbt(w.get('authors', []))} | {w.get('year','')} | {w.get('venue','')} | {w.get('doi','—')} |")
+    rep.append("\n## 复现信息\n")
+    rep.append("本报告由 intro_pipeline.py 确定性生成（parse_materials → scaffold_draft → check_intro → assemble_intro），"
+               "无随机步骤；同一份 draft.json 与文献库重跑得到逐字节相同的结果。")
     with open(os.path.join(a.out, "report.md"), "w", encoding="utf-8") as f:
         f.write("\n".join(rep) + "\n")
     print(f"status={status} | 语言={'zh' if zh else 'en'} | 引用 {len(order)} 篇 | error {result['stats']['check_errors']} | warning {result['stats']['check_warnings']}")

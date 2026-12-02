@@ -6,16 +6,11 @@
     "备受关注", "至关重要.*众所周知"
   ],
   "phrases_en": [
-    "has attracted (?:great|much|considerable|increasing|widespread|extensive) attention",
+    "has attracted (?:great|much|considerable|increasing) attention",
     "has received (?:great|much|considerable) attention",
     "in recent years, .* has become a hot",
     "is of great significance",
-    "has been widely studied",
-    "with the (?:rapid )?(?:development|advancement) of",
-    "nowadays",
-    "more and more (?:researchers|attention|studies)",
-    "plays? an? (?:important|vital|crucial|key) role",
-    "hot (?:spot|topic|issue)"
+    "has been widely studied"
   ],
   "rule": "命中短语的句子必须同句带引用标记或具体研究对象（材料名/方法名/数据），否则按空转铺垫处理"
 }

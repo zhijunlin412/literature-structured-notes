@@ -14,24 +14,6 @@ try:
 except Exception:
     pass
 
-def load_json_or_fatal(path, label):
-    """读取 JSON 文件；任何读取/解析失败都 FATAL exit 2，绝不抛 traceback。"""
-    try:
-        with open(path, encoding="utf-8-sig") as f:
-            raw = f.read()
-    except OSError as ex:
-        print(f"FATAL: 无法读取{label} {path}: {ex}")
-        sys.exit(2)
-    if not raw.strip():
-        print(f"FATAL: {label}为空文件: {path}")
-        sys.exit(2)
-    try:
-        return json.loads(raw)
-    except json.JSONDecodeError as ex:
-        hint = "；内容含 '@'，疑似 BibTeX 文献库，请先转换为 JSON（{\"works\": [...]}）" if "@" in raw else ""
-        print(f"FATAL: {label}不是合法 JSON: {path}: {ex}{hint}")
-        sys.exit(2)
-
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--fact-draft", required=True)
@@ -39,34 +21,16 @@ def main():
     ap.add_argument("--out", required=True)
     a = ap.parse_args()
 
-    fd = load_json_or_fatal(a.fact_draft, "事实底稿")
-    lib = load_json_or_fatal(a.library, "文献库")
-    if not isinstance(fd, dict):
-        print(f"FATAL: 事实底稿应为 JSON 对象（含 anchors 数组），收到 {type(fd).__name__}: {a.fact_draft}")
-        sys.exit(2)
-    if not isinstance(lib, dict):
-        print(f"FATAL: 文献库应为 JSON 对象（含 works 数组），收到 {type(lib).__name__}: {a.library}")
-        sys.exit(2)
-    anchors = fd.get("anchors") or []
-    works = lib.get("works") or []
-    if not isinstance(anchors, list):
-        print("FATAL: 事实底稿 anchors 应为数组")
-        sys.exit(2)
-    if not isinstance(works, list):
-        print("FATAL: 文献库 works 应为数组")
-        sys.exit(2)
-    anchors = [x if isinstance(x, dict) else {} for x in anchors]
-    works = [w if isinstance(w, dict) else {} for w in works]
+    fd = json.load(open(a.fact_draft, encoding="utf-8-sig"))
+    lib = json.load(open(a.library, encoding="utf-8-sig"))
+    anchors = fd.get("anchors", [])
+    works = lib.get("works", [])
 
     problems = []
-    anchor_ids = [x.get("id") for x in anchors]
-    if any(i is None for i in anchor_ids):
-        problems.append("事实底稿存在缺 id 的锚点")
+    anchor_ids = [x["id"] for x in anchors]
     if len(anchor_ids) != len(set(anchor_ids)):
         problems.append("事实底稿锚点 id 有重复")
-    keys = [w.get("key") for w in works]
-    if any(k is None for k in keys):
-        problems.append("文献库存在缺 key 的条目")
+    keys = [w["key"] for w in works]
     if len(keys) != len(set(keys)):
         problems.append("文献库 key 有重复")
     for w in works:
@@ -79,8 +43,8 @@ def main():
     inv = {
         "anchor_ids": anchor_ids,
         "work_keys": keys,
-        "works": [{"key": w.get("key"), "title": w.get("title"), "year": w.get("year"),
-                   "text_chars": len(w.get("text") or "")} for w in works],
+        "works": [{"key": w["key"], "title": w.get("title"), "year": w.get("year"),
+                   "text_chars": len(w.get("text", ""))} for w in works],
         "problems": problems,
     }
     with open(a.out, "w", encoding="utf-8") as f:

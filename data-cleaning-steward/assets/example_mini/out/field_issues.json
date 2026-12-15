@@ -1,0 +1,43 @@
+{
+  "sample_id": {
+    "missing": {},
+    "out_of_range": 0,
+    "invalid": 0,
+    "converted": 0,
+    "unknown_unit": 0,
+    "missing_total": 0,
+    "missing_rate": 0.0
+  },
+  "date": {
+    "missing": {},
+    "out_of_range": 0,
+    "invalid": 0,
+    "converted": 0,
+    "unknown_unit": 0,
+    "missing_total": 0,
+    "missing_rate": 0.0
+  },
+  "ph": {
+    "missing": {
+      "entry_missing": 1
+    },
+    "out_of_range": 1,
+    "invalid": 0,
+    "converted": 0,
+    "unknown_unit": 0,
+    "missing_total": 1,
+    "missing_rate": 0.3333
+  },
+  "cd": {
+    "missing": {
+      "not_detected": 1
+    },
+    "out_of_range": 0,
+    "invalid": 0,
+    "converted": 2,
+    "unknown_unit": 0,
+    "missing_total": 1,
+    "missing_rate": 0.3333,
+    "unit_out": "mg/L"
+  }
+}

@@ -1,0 +1,20 @@
+{
+  "case_id": "example-mini",
+  "source_note": "最小调用示例（合成数据，仅演示接口，非正式案例结果）",
+  "question": "处理组与对照组的产量是否存在差异？",
+  "inputs": [{"path": "assets/example_mini/mini.csv", "kind": "csv", "name": "mini"}],
+  "columns": {
+    "sample_id": {"role": "ignore"},
+    "group": {"role": "group"},
+    "yield_g": {"role": "numeric", "unit": "g", "valid_range": [0, 100]},
+    "length_mm": {"role": "numeric", "unit": "mm", "valid_range": [0, 100]}
+  },
+  "duplicate_policy": "drop_exact",
+  "alpha": 0.05,
+  "analyses": [
+    {"id": "desc1", "type": "describe", "dataset": "mini",
+     "columns": ["yield_g", "length_mm"], "by": "group"},
+    {"id": "cmp1", "type": "compare", "dataset": "mini",
+     "response": "yield_g", "group": "group", "posthoc": true}
+  ]
+}

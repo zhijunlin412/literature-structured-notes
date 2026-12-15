@@ -1,0 +1,24 @@
+{
+  "script": "clean_table.py",
+  "version": "1.0.0",
+  "run_id": "raw-8ac6c8cc",
+  "generated_at": "2026-12-15T13:43:22+00:00",
+  "input_readonly": true,
+  "input_file": "raw.csv",
+  "input_sha256": "8ac6c8cc44cfd28a031dcd4a8d89d32e6d8cd38e6bdb4a64e97352fb37801905",
+  "rules_sha256": "4fcded9faf173587bb6303093a21c2e2175343af74c8670200304065c316b6a1",
+  "encoding": "utf-8-sig",
+  "mojibake_repaired": true,
+  "delimiter": ",",
+  "rows_in": 4,
+  "rows_out": 3,
+  "columns": [
+    "sample_id",
+    "date",
+    "ph",
+    "cd"
+  ],
+  "duplicates_dropped": 1,
+  "consistency_check": "pass",
+  "notes": []
+}

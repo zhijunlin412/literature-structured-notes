@@ -1,0 +1,25 @@
+[
+  {
+    "key": {
+      "sample_id": "A-01"
+    },
+    "kind": "fuzzy",
+    "rows": [
+      1,
+      2
+    ],
+    "kept_row": 1,
+    "dropped_rows": [
+      2
+    ],
+    "policy": "most_complete",
+    "dropped_content": [
+      {
+        "sample_id": "a01",
+        "date": "2026/01/05",
+        "ph": "",
+        "cd": "3.4"
+      }
+    ]
+  }
+]

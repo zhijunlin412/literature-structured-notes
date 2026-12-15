@@ -1,0 +1,39 @@
+{
+  "column_map": {
+    "Sample ID": "sample_id",
+    "Date": "date",
+    "pH": "ph",
+    "Cd (Î¼g/mL)": "cd",
+    "Cd (μg/mL)": "cd"
+  },
+  "key": [
+    "sample_id"
+  ],
+  "fields": {
+    "date": {
+      "type": "date"
+    },
+    "ph": {
+      "type": "float",
+      "range": [
+        0,
+        14
+      ]
+    },
+    "cd": {
+      "type": "float",
+      "unit_out": "mg/L",
+      "unit_in": {
+        "μg/mL": 0.001,
+        "µg/mL": 0.001,
+        "ug/mL": 0.001
+      },
+      "unit_assumed": "μg/mL"
+    }
+  },
+  "duplicates": {
+    "enabled": true,
+    "fuzzy": true,
+    "keep": "most_complete"
+  }
+}

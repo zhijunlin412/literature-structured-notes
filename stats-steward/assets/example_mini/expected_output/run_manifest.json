@@ -1,0 +1,23 @@
+{
+  "tool": "stats-steward analyze.py",
+  "version": "1.0.0",
+  "ts_utc": "2026-12-15T14:49:44.545174+00:00",
+  "python": "3.12.14",
+  "plan_sha256": "06f9583cbd5c1f7fa45c28f1c996d16053b34a9a1d801c9f2a782d3806b6c87d",
+  "inputs": [
+    {
+      "name": "mini",
+      "path": "D:\\Users\\波尔\\files\\sessions\\prod\\b5709bf0-3b50-4a1f-8d4a-8ce36f722c80\\bohrium\\stats-steward\\assets\\example_mini\\mini.csv",
+      "kind": "csv",
+      "table": null,
+      "encoding": "utf-8-sig",
+      "delimiter": ",",
+      "mojibake_repaired_cells": 0,
+      "sha256": "6625127f1c33dffdba01bf357ab93d46ca13cd470cc517383fa88014a263fbdb"
+    }
+  ],
+  "input_readonly": true,
+  "alpha": 0.05,
+  "duplicate_policy": "drop_exact",
+  "charts": "已生成 1 张图"
+}

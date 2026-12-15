@@ -1,0 +1,123 @@
+[
+  {
+    "type": "compare",
+    "response": "yield_g",
+    "group": "group",
+    "alpha": 0.05,
+    "groups": {
+      "control": {
+        "n": 5,
+        "n_missing_excluded": null,
+        "mean": 10.620000000000001,
+        "min": 10.2,
+        "max": 11.0,
+        "median": 10.6,
+        "q1": 10.4,
+        "q3": 10.9,
+        "iqr": 0.5,
+        "range": 0.8000000000000007,
+        "sd": 0.3346640106136305,
+        "se": 0.14966629547095778,
+        "variance": 0.11200000000000017,
+        "cv": 0.03151261870184844,
+        "mean_ci": [
+          10.204459746526435,
+          11.035540253473567
+        ],
+        "mean_ci_level": 0.95,
+        "skewness": -0.08804139309830976,
+        "skewness_se": 0.9128709291752769,
+        "kurtosis_excess": -1.975446428571421,
+        "kurtosis_se": 2.0,
+        "shapiro": {
+          "W": 0.9500324887617414,
+          "p": 0.7374205960687485,
+          "ifault": 0,
+          "method": "Shapiro-Wilk (AS R94, 与 R shapiro.test 同算法)"
+        },
+        "status": "ok"
+      },
+      "treated": {
+        "n": 4,
+        "n_missing_excluded": null,
+        "mean": 12.225,
+        "min": 11.9,
+        "max": 12.6,
+        "median": 12.2,
+        "q1": 12.05,
+        "q3": 12.375,
+        "iqr": 0.3249999999999993,
+        "range": 0.6999999999999993,
+        "sd": 0.2986078811194818,
+        "se": 0.1493039405597409,
+        "variance": 0.08916666666666656,
+        "cv": 0.024426002545560883,
+        "mean_ci": [
+          11.74984822600128,
+          12.70015177399872
+        ],
+        "mean_ci_level": 0.95,
+        "skewness": 0.42252141445852803,
+        "skewness_se": 1.01418510567422,
+        "kurtosis_excess": -0.4161062101493682,
+        "kurtosis_se": 2.6186146828319083,
+        "shapiro": {
+          "W": 0.9890028790754493,
+          "p": 0.9523055875157564,
+          "ifault": 0,
+          "method": "Shapiro-Wilk (AS R94, 与 R shapiro.test 同算法)"
+        },
+        "status": "ok"
+      }
+    },
+    "assumptions": {
+      "levene": {
+        "status": "ok",
+        "statistic": 0.10615908387496147,
+        "df": [
+          1,
+          7
+        ],
+        "p": 0.7540836480310915,
+        "method": "Levene (Brown-Forsythe, 中位数中心化)"
+      }
+    },
+    "decision_path": [
+      "组数 k=2；正态性=全部满足（Shapiro–Wilk, α=0.05）；方差齐性 p=0.7541",
+      "正态性满足 → Welch t（对方差不等稳健，默认优于 Student t）"
+    ],
+    "unit": "g",
+    "contrast": [
+      "control",
+      "treated"
+    ],
+    "test": {
+      "status": "ok",
+      "method": "Welch 双样本 t 检验",
+      "statistic": -7.5920972288231185,
+      "df": 6.86185489469156,
+      "p": 0.00014058796433278944,
+      "diff": -1.6049999999999986,
+      "diff_se": 0.21140403654298248,
+      "diff_ci": [
+        -2.1069385134792133,
+        -1.103061486520784
+      ],
+      "ci_level": 0.95,
+      "effect": {
+        "status": "ok",
+        "cohen_d": -5.020179404947753,
+        "hedges_g": -4.462381693286892,
+        "correction_J": 0.8888888888888888,
+        "se_g": 1.3683371132400604,
+        "g_ci": [
+          -7.144273153946915,
+          -1.7804902326268683
+        ],
+        "ci_level": 0.95,
+        "method": "Hedges g（合并SD + 小样本校正J；CI 为 Hedges–Olkin 近似）"
+      }
+    },
+    "status": "ok"
+  }
+]

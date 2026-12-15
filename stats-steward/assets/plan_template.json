@@ -1,0 +1,25 @@
+{
+  "case_id": "<从 case.json 抄>",
+  "source_note": "<数据来源与变体说明，如 'UCI Iris bezdek 变体' 或 '某论文 Table 2 转录'>",
+  "question": "<题目要求回答的研究问题原文>",
+  "inputs": [
+    {"path": "/input/<数据文件>", "kind": "csv", "name": "data1"},
+    {"path": "/input/<数据库文件>", "kind": "sqlite", "table": "<表名>", "name": "data2"}
+  ],
+  "columns": {
+    "<数值列名>": {"role": "numeric", "unit": "<单位，如 cm/MPa>", "valid_range": [0, 100]},
+    "<分组列名>": {"role": "group"},
+    "<分类列名>": {"role": "categorical"}
+  },
+  "sentinels": ["<题目/字典声明的额外哨兵值>"],
+  "duplicate_policy": "drop_exact",
+  "alpha": 0.05,
+  "analyses": [
+    {"id": "desc1", "type": "describe", "dataset": "data1",
+     "columns": ["<数值列1>", "<数值列2>"], "by": "<分组列，可省略>"},
+    {"id": "cmp1", "type": "compare", "dataset": "data1",
+     "response": "<响应变量>", "group": "<分组变量>", "posthoc": true},
+    {"id": "assoc1", "type": "association", "dataset": "data1",
+     "x": "<分类列1>", "y": "<分类列2>"}
+  ]
+}

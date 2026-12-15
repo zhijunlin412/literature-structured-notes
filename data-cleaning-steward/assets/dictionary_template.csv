@@ -1,0 +1,5 @@
+column_raw,column_canonical,type,unit,range_min,range_max,semantics,notes
+Sample ID,sample_id,string,,,,,样品唯一标识；主键
+As (mg/L),as,float,mg/L,0,,重金属浓度；缺失值 -999 表示录入缺失
+pH,ph,float,,0,14,,
+Date,date,date,,,,,格式可能为 YYYY-MM-DD 或 YYYY/MM/DD

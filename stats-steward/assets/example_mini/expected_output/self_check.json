@@ -1,0 +1,31 @@
+{
+  "overall": "PASS",
+  "checks": [
+    {
+      "item": "mini 行数一致",
+      "pass": true,
+      "expected": 12,
+      "actual": 12
+    },
+    {
+      "item": "mini.yield_g 有效n",
+      "pass": true,
+      "expected": 9,
+      "actual": 9
+    },
+    {
+      "item": "mini.yield_g 均值复算",
+      "pass": true
+    },
+    {
+      "item": "mini.length_mm 有效n",
+      "pass": true,
+      "expected": 12,
+      "actual": 12
+    },
+    {
+      "item": "mini.length_mm 均值复算",
+      "pass": true
+    }
+  ]
+}

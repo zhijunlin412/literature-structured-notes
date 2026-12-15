@@ -1,0 +1,27 @@
+{
+  "encoding_hint": null,
+  "column_map": {
+    "Sample ID": "sample_id",
+    "<原始表头>": "<规范字段名>"
+  },
+  "canonical_columns": ["sample_id", "<规范字段名>"],
+  "key": ["sample_id"],
+  "fields": {
+    "<规范字段名>": {
+      "type": "float",
+      "unit_out": "mg/L",
+      "unit_in": {"mg/L": 1.0, "ug/mL": 0.001, "μg/mL": 0.001},
+      "unit_source": "rules",
+      "missing": ["-999", "n.d.", "NA"],
+      "missing_semantics": {"n.d.": "not_detected"},
+      "range": [0, null],
+      "invalid_policy": "flag",
+      "date_formats": ["%Y-%m-%d", "%Y/%m/%d"]
+    }
+  },
+  "missing_semantics": {"-999": "entry_missing"},
+  "sentinels_global": ["-999", "NA", "N/A", "n.d.", "nd"],
+  "duplicates": {"enabled": true, "fuzzy": true, "keep": "most_complete"},
+  "number": {"thousands_sep": ",", "decimal_comma": false},
+  "row_checks": [{"type": "order", "columns": ["min", "mean", "max"]}]
+}

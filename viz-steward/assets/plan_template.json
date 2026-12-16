@@ -1,0 +1,32 @@
+{
+  "case_id": "<从 /input/case.json 复制>",
+  "source_note": "<数据来源与变体，如 UCI Iris bezdek 版；含 SQLite 表名>",
+  "question": "<题目原文问题>",
+  "inputs": [{"path": "/input/<真实文件名>", "kind": "csv", "name": "data1"}],
+  "columns": {
+    "<数值列>": {"role": "numeric", "unit": "<单位>", "valid_range": [0, 1e9]},
+    "<分组列>": {"role": "group"},
+    "<日期列>": {"role": "categorical"}
+  },
+  "sentinels": [],
+  "duplicate_policy": "drop_exact",
+  "alpha": 0.05,
+  "figure": {
+    "dataset": "data1",
+    "title": "<图的标题>",
+    "purpose": "auto | compare | distribution | correlation | trend | composition",
+    "chart": "auto | boxplot | bar | scatter | line | histogram",
+    "x": "<x 列名；distribution 可省略>",
+    "y": "<y 列名（连续响应）>",
+    "group": "<可选：散点/折线的第二分组列>",
+    "error_bar": "se | sd | ci95",
+    "significance": "auto | none",
+    "regression": true,
+    "x_scale": "linear | log",
+    "y_scale": "linear | log",
+    "journal": "generic | nature | science | acs",
+    "width": "single | double",
+    "height_mm": null,
+    "caption_extra": "<可选：写入图注的补充说明>"
+  }
+}

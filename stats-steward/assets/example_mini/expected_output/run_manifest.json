@@ -1,9 +1,9 @@
 {
   "tool": "stats-steward analyze.py",
   "version": "1.0.0",
-  "ts_utc": "2026-12-15T14:49:44.545174+00:00",
+  "ts_utc": "2026-12-16T08:18:22.368616+00:00",
   "python": "3.12.14",
-  "plan_sha256": "06f9583cbd5c1f7fa45c28f1c996d16053b34a9a1d801c9f2a782d3806b6c87d",
+  "plan_sha256": "97897b345c6e49b765779df1d6feb3254b047ef2990240c30e3ff7df34cfd568",
   "inputs": [
     {
       "name": "mini",
@@ -19,5 +19,5 @@
   "input_readonly": true,
   "alpha": 0.05,
   "duplicate_policy": "drop_exact",
-  "charts": "已生成 1 张图"
+  "charts": "已生成 3 张图"
 }

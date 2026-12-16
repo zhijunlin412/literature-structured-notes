@@ -599,6 +599,107 @@ def holm_adjust_inplace(pairs, pkey="p_raw"):
         q.setdefault("p_holm", None)
 
 
+def pearson_r(x, y, alpha=0.05):
+    """Pearson 相关：r、t 检验（df=n-2）、Fisher z 置信区间。"""
+    n = len(x)
+    if n < 4:
+        return {"status": "invalid", "reason": f"n={n} < 4，相关估计不稳定"}
+    mx, my = mean(x), mean(y)
+    sxx = math.fsum((v - mx) ** 2 for v in x)
+    syy = math.fsum((v - my) ** 2 for v in y)
+    if sxx == 0 or syy == 0:
+        return {"status": "invalid", "reason": "某一变量零方差，相关系数无定义"}
+    sxy = math.fsum((a - mx) * (b - my) for a, b in zip(x, y))
+    r = sxy / math.sqrt(sxx * syy)
+    r = max(-1.0, min(1.0, r))
+    if abs(r) >= 1.0:
+        return {"status": "ok", "method": "Pearson 相关", "r": r, "n": n,
+                "p": 0.0, "note": "|r|=1，完全线性相关"}
+    t = r * math.sqrt((n - 2) / (1 - r * r))
+    p = 2.0 * t_sf(abs(t), n - 2)
+    z = math.atanh(r)
+    se = 1.0 / math.sqrt(n - 3)
+    zc = norm_ppf(1.0 - alpha / 2.0)
+    ci = [math.tanh(z - zc * se), math.tanh(z + zc * se)]
+    return {"status": "ok", "method": "Pearson 相关", "r": r, "n": n,
+            "statistic": t, "df": n - 2, "p": p,
+            "r_ci": ci, "ci_level": 1.0 - alpha,
+            "ci_method": "Fisher z 变换"}
+
+
+def spearman_r(x, y, alpha=0.05):
+    """Spearman 秩相关：对秩做 Pearson；p 用 t 近似（结存在时为近似值）。"""
+    n = len(x)
+    if n < 4:
+        return {"status": "invalid", "reason": f"n={n} < 4"}
+    rx, tx = ranks(x)
+    ry, ty = ranks(y)
+    res = pearson_r(rx, ry, alpha)
+    if res.get("status") != "ok":
+        return res
+    res["method"] = "Spearman 秩相关（t 近似）"
+    res["ties"] = {"x": len(tx), "y": len(ty)}
+    res["note"] = ("存在并列秩，p 为 t 近似" if (tx or ty)
+                   else "无并列，p 为 t 近似")
+    return res
+
+
+def paired_ttest(a, b, alpha=0.05):
+    """配对 t 检验：对差值 d=a-b 做单样本 t。要求等长配对。"""
+    if len(a) != len(b):
+        return {"status": "invalid", "reason": "配对数据长度不一致"}
+    d = [x - y for x, y in zip(a, b)]
+    n = len(d)
+    if n < 2:
+        return {"status": "invalid", "reason": f"有效对子 n={n} < 2"}
+    md = mean(d)
+    sd = math.sqrt(variance(d))
+    if sd == 0:
+        return {"status": "invalid", "reason": "差值零方差，t 统计量无定义"}
+    se = sd / math.sqrt(n)
+    t = md / se
+    p = 2.0 * t_sf(abs(t), n - 1)
+    tcrit = t_ppf(1.0 - alpha / 2.0, n - 1)
+    dz = md / sd  # 差值标准化效应量
+    return {"status": "ok", "method": "配对 t 检验", "statistic": t,
+            "df": n - 1, "p": p, "diff": md, "diff_se": se,
+            "diff_ci": [md - tcrit * se, md + tcrit * se],
+            "ci_level": 1.0 - alpha, "dz": dz, "n_pairs": n}
+
+
+def wilcoxon_signed_rank(a, b, alpha=0.05):
+    """Wilcoxon 符号秩检验：非零差值按 |d| 排秩，正态近似+结校正+连续性校正。"""
+    if len(a) != len(b):
+        return {"status": "invalid", "reason": "配对数据长度不一致"}
+    pairs = [(x, y) for x, y in zip(a, b) if x != y]
+    n0 = len(a) - len(pairs)  # 零差值剔除数
+    d = [x - y for x, y in pairs]
+    n = len(d)
+    if n < 5:
+        return {"status": "invalid",
+                "reason": f"非零差值 n={n} < 5，正态近似不可靠（零差值 {n0} 对已剔除）"}
+    absd = [abs(v) for v in d]
+    r, ties = ranks(absd)
+    Wp = math.fsum(ri for ri, di in zip(r, d) if di > 0)
+    Wm = math.fsum(ri for ri, di in zip(r, d) if di < 0)
+    mu = n * (n + 1) / 4.0
+    var = n * (n + 1) * (2 * n + 1) / 24.0
+    tie_term = sum(t ** 3 - t for t in ties)
+    var -= tie_term / 48.0
+    if var <= 0:
+        return {"status": "invalid", "reason": "秩方差为零"}
+    W = min(Wp, Wm)
+    cc = -0.5 if W < mu else (0.5 if W > mu else 0.0)
+    z = (W - mu - cc) / math.sqrt(var)
+    p = 2.0 * (1.0 - norm_cdf(abs(z)))
+    rbc = (Wp - Wm) / (Wp + Wm) if (Wp + Wm) > 0 else 0.0  # matched-pairs rank-biserial
+    return {"status": "ok", "method": "Wilcoxon 符号秩检验（正态近似+结校正）",
+            "W_plus": Wp, "W_minus": Wm, "z": z, "p": p,
+            "rank_biserial_r": rbc, "n_pairs": n, "n_zero_excluded": n0,
+            "median_diff": quantile_type7(sorted(d), 0.5),
+            "note": "p 为正态近似；小样本建议精确检验"}
+
+
 def chi2_contingency(table):
     """二维列联表 Pearson χ² + Cramér's V。table: list of rows (list of counts)。"""
     r, c = len(table), len(table[0])

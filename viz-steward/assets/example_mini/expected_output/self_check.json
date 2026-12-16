@@ -1,0 +1,55 @@
+{
+  "overall": "PASS",
+  "checks": [
+    {
+      "item": "cleaned 行数",
+      "pass": true,
+      "expected": 10,
+      "actual": 10
+    },
+    {
+      "item": "figure.svg XML 合法",
+      "pass": true
+    },
+    {
+      "item": "元素:x_title",
+      "pass": true
+    },
+    {
+      "item": "元素:y_title",
+      "pass": true
+    },
+    {
+      "item": "元素:y_unit",
+      "pass": true
+    },
+    {
+      "item": "元素:x_unit",
+      "pass": true
+    },
+    {
+      "item": "元素:legend_present",
+      "pass": true
+    },
+    {
+      "item": "元素:error_def_recorded",
+      "pass": true
+    },
+    {
+      "item": "元素:significance_defined",
+      "pass": true
+    },
+    {
+      "item": "元素:panel_label",
+      "pass": true
+    },
+    {
+      "item": "元素:bar_baseline_zero",
+      "pass": true
+    },
+    {
+      "item": "元素:caption_written",
+      "pass": true
+    }
+  ]
+}

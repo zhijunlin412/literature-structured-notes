@@ -8,8 +8,6 @@
   "elements": {
     "x_title": true,
     "y_title": true,
-    "y_unit": true,
-    "x_unit": true,
     "legend_present": true,
     "error_def_recorded": true,
     "significance_defined": true,

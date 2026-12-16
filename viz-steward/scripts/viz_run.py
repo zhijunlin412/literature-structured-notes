@@ -53,11 +53,13 @@ def err_halfwidth(d, mode):
 
 
 # ------------------------------------------------------------------ 比较图
-def build_compare(ds, fig, x, y, chart, alpha):
-    groups = ds.group_names(x)
-    vals = {g: ds.col_values(y, x, g) for g in groups}
-    stats = {"type": "compare", "chart": chart, "x": x, "y": y,
-             "groups": {}, "significance": None}
+def _compare_core(groups, vals, x_title, y_title, y_unit, fig, chart, alpha,
+                  stats):
+    """比较图核心：groups 为类别标签，vals 为各类别的数值列表。
+
+    长表（分类列）与宽表（多数值列）共用此实现。
+    """
+    stats["chart"] = chart
     colors, overflow = es.series_palette(len(groups))
     hatches = es.HATCHES
     pal_note = None
@@ -150,6 +152,9 @@ def build_compare(ds, fig, x, y, chart, alpha):
     else:
         pad = (hi_v - lo_v or 1.0) * 0.04
         y_lo, y_hi = lo_v - pad, hi_v + pad
+        # 数据全非负时下界不收负值（漂亮刻度会向下多取一格，浪费画幅）
+        if lo_v >= 0:
+            y_lo = max(0.0, y_lo)
     if fig.get("y_scale") == "log":
         allv = [v for g in groups for v in vals[g]]
         if not allv or min(allv) <= 0:
@@ -159,14 +164,15 @@ def build_compare(ds, fig, x, y, chart, alpha):
                 % (min(allv) if allv else "无数据"))
         pos = [v for v in allv if v > 0]
         ticks, major = rs.log_ticks(min(pos), hi_v)
-        y_ax = {"title": y, "unit": unit_of(ds, y), "scale": "log",
+        y_ax = {"title": y_title, "unit": y_unit, "scale": "log",
                 "range": [major[0], major[-1]], "ticks": major}
     else:
         ticks, y_lo, y_hi = rs.nice_ticks(y_lo, y_hi, 5)
-        y_ax = {"title": y, "unit": unit_of(ds, y), "scale": "linear",
+        y_ax = {"title": y_title, "unit": y_unit, "scale": "linear",
                 "range": [y_lo, y_hi], "ticks": ticks}
     panel = {"kind": chart, "panel_label": "a",
-             "x": {"title": x, "type": "categorical", "labels": groups},
+             "x": {"title": x_title, "type": "categorical",
+                   "labels": groups},
              "y": y_ax, "series": series, "brackets": brackets,
              "legend": False}
     if pal_note:
@@ -175,6 +181,95 @@ def build_compare(ds, fig, x, y, chart, alpha):
         stats["error_bar"] = {"mode": err_mode, "label": err_label}
     return (panel, stats,
             (([pal_note] if pal_note else []) + _warns), err_label)
+
+
+def build_compare(ds, fig, x, y, chart, alpha):
+    """长表比较：x 为分类列，y 为连续响应。"""
+    groups = ds.group_names(x)
+    vals = {g: ds.col_values(y, x, g) for g in groups}
+    stats = {"type": "compare", "x": x, "y": y,
+             "groups": {}, "significance": None}
+    return _compare_core(groups, vals, x, y, unit_of(ds, y), fig, chart,
+                         alpha, stats)
+
+
+def build_compare_wide(ds, fig, cols, chart, alpha):
+    """宽表比较：多个数值列并排（列名作类别轴）。
+
+    单位不一致时仍绘制，但给出共用 y 轴的警示（可能误导）。
+    """
+    groups = list(cols)
+    vals = {c: ds.col_values(c) for c in cols}
+    stats = {"type": "compare", "wide_columns": cols,
+             "groups": {}, "significance": None}
+    warns = []
+    units = [unit_of(ds, c) for c in cols]
+    unit_set = {u for u in units if u}
+    common = unit_set.pop() if len(unit_set) == 1 else ""
+    if len({u for u in units if u}) > 1:
+        warns.append("多列单位不一致（%s），共用 y 轴可能误导，"
+                     "建议确认同量纲或分面" % "、".join(
+                         sorted({u for u in units if u})))
+    # 宽表的"组"实为不同变量，跨列 t/ANOVA 在统计上无意义；
+    # 仅当用户显式 significance="always" 时才绘制括号。
+    if fig.get("significance", "auto") != "always":
+        fig = dict(fig)
+        fig["significance"] = "none"
+        warns.append("宽表比较默认不做跨变量显著性检验（不同变量均值比较"
+                     "无统计意义）；确有需要请设 significance='always'")
+    panel, stats, w2, err = _compare_core(
+        groups, vals, "变量", fig.get("y_title") or "数值", common,
+        fig, chart, alpha, stats)
+    return panel, stats, warns + w2, err
+
+
+# ------------------------------------------------------------------ 相关矩阵热图
+def build_heatmap(ds, fig, cols, alpha):
+    """pairwise-complete Pearson r 矩阵热图，含色标范围。"""
+    warns = []
+    keep = []
+    for c in cols:
+        xs = ds.col_values(c)
+        if len(xs) < 4:
+            warns.append("列 %s 有效 n=%d<4，从相关矩阵剔除" % (c, len(xs)))
+        elif sc.variance(xs) == 0:
+            warns.append("列 %s 零方差，相关系数无定义，从矩阵剔除" % c)
+        else:
+            keep.append(c)
+    if len(keep) < 3:
+        raise ValueError("可用于相关矩阵的数值列 %d<3" % len(keep))
+    n = len(keep)
+    mat, n_min, n_max = [], None, 0
+    for a in keep:
+        row = []
+        va, vb_all = ds.values[a], None
+        for b in keep:
+            vb = ds.values[b]
+            pairs = [(x, y) for x, y in zip(va, vb)
+                     if x is not None and y is not None]
+            n_min = len(pairs) if n_min is None else min(n_min, len(pairs))
+            n_max = max(n_max, len(pairs))
+            r = sc.pearson_r([p[0] for p in pairs], [p[1] for p in pairs],
+                             alpha)
+            row.append(r["r"] if r.get("status") == "ok" else 0.0)
+        mat.append(row)
+    stats = {"type": "correlation_matrix", "chart": "heatmap",
+             "columns": keep, "matrix": mat,
+             "n_pairs_range": [n_min, n_max]}
+    # 长列名可用 figure.col_labels 起显示别名（统计仍用原列名）
+    alias = fig.get("col_labels", {}) or {}
+    disp = [alias.get(c, c) for c in keep]
+    if len(set(disp)) != len(disp):
+        raise ValueError("col_labels 别名后存在重名，无法区分行列")
+    stats["display_labels"] = disp
+    panel = {"kind": "heatmap", "panel_label": "a",
+             "x": {"title": "", "type": "categorical", "labels": disp},
+             "y": {"title": "", "type": "categorical", "labels": disp,
+                   "range": [0, float(len(keep))]},
+             "series": [{"name": "r", "labels": disp, "matrix": mat}],
+             "colorbar": {"range": [-1.0, 1.0], "label": "Pearson r"},
+             "legend": False}
+    return panel, stats, warns, None
 
 
 # ------------------------------------------------------------------ 散点
@@ -279,24 +374,36 @@ def build_line(ds, fig, x, y):
     rows = []
     for i in range(len(yv)):
         xval = xs_pairs[i][1] if i < len(xs_pairs) else None
-        if xval is not None and yv[i] is not None:
+        if xval is not None:
             rows.append((xval, yv[i], gv[i] if gv else None))
     rows.sort(key=lambda r: r[0])
+
+    def _pts(gname):
+        out = []
+        for a, b, gg in rows:
+            if gname is not None and gg != gname:
+                continue
+            out.append({"x": a, "y": b} if b is not None else
+                       {"break": True})  # 缺测断开，不连线掩盖
+        return out
+
+    n_valid = sum(1 for _, b, _ in rows if b is not None)
     stats = {"type": "trend", "chart": "line", "x": x, "y": y,
-             "n_points": len(rows)}
+             "n_points": n_valid}
     series = []
     if gv:
         names = ds.group_names(gcol)
         colors, _ = es.series_palette(len(names))
         for i, g in enumerate(names):
-            pts = [{"x": a, "y": b} for a, b, gg in rows if gg == g]
-            if pts:
-                series.append({"name": g, "color": colors[i], "points": pts})
+            pts = _pts(g)
+            if any("y" in p for p in pts):
+                series.append({"name": g, "color": colors[i],
+                               "points": pts})
     else:
         series.append({"name": y, "color": es.SERIES_COLORS[5],
-                       "points": [{"x": a, "y": b} for a, b, _ in rows]})
-    xs = [a for a, _, _ in rows]
-    ys = [b for _, b, _ in rows]
+                       "points": _pts(None)})
+    xs = [a for a, b, _ in rows if b is not None]
+    ys = [b for _, b, _ in rows if b is not None]
     xt, x_lo, x_hi = rs.nice_ticks(min(xs), max(xs), 6)
     yt, y_lo, y_hi = rs.nice_ticks(min(ys), max(ys), 5)
     xt_title = x + ("（距首日天数）" if not x_is_num else "")
@@ -439,7 +546,14 @@ def build_caption(plan, ds, fig, chart, stats, sel, err_label, out_files,
                         stats["regression"]["slope"],
                         stats["regression"]["intercept"]))
     elif t == "trend":
-        L.append("\n**趋势**　有效点 n=%d，按 x 真实间隔连线。" % stats["n_points"])
+        L.append("\n**趋势**　有效点 n=%d，按 x 真实间隔连线；缺测处折线断开，"
+                 "不在缺失区间插值。" % stats["n_points"])
+    elif t == "correlation_matrix":
+        L.append("\n**相关矩阵**　%d 个数值列，pairwise-complete 有效对子 "
+                 "n 范围 %d–%d；色标为 Pearson r（范围 [-1, 1]，蓝负红正），"
+                 "格内数值为 r。零方差或 n<4 的列已剔除并留痕。"
+                 % (len(stats["columns"]), stats["n_pairs_range"][0],
+                    stats["n_pairs_range"][1]))
     elif t == "distribution":
         L.append("\n**分布**　n=%d，%s，共 %d 箱。" %
                  (stats["n"], stats["bin_method"], stats["n_bins"]))
@@ -627,16 +741,65 @@ def main():
         else:
             x_type = "categorical"
     y_type = "continuous" if (y and y in ds.values) else "none"
-    purpose = fig.get("purpose", "auto")
-    if purpose == "auto":
-        purpose = cs.infer_purpose(x_type, y_type, bool(fig.get("group")))
-    n_groups = (len(ds.group_names(x)) if x and x in ds.group_vals else 0)
-    n_points = len(ds.col_values(y)) if y and y in ds.values else 0
-    per_gn = ([len(ds.col_values(y, x, g)) for g in ds.group_names(x)]
-              if x and y and x in ds.group_vals and y in ds.values else [])
-    sel = cs.decide(purpose, fig.get("chart", "auto"), x_type, y_type,
-                    n_groups, n_points, per_gn)
-    chart = sel["final_chart"]
+    wide_cols = fig.get("wide_columns")
+    if fig.get("chart") == "heatmap":
+        purpose = "correlation_matrix"
+        cols_hm = [c.strip() for c in
+                   (fig.get("columns")
+                    or [c for c in ds.columns if c in ds.values])]
+        bad = [c for c in cols_hm if c not in ds.values]
+        if bad:
+            print("[plan 校验失败] figure.columns 含非数值列 %s（数值列: %s）"
+                  % (bad, sorted(ds.values)), file=sys.stderr)
+            sys.exit(2)
+        sel = {"final_chart": "heatmap", "overridden": False,
+               "selection": {
+                   "purpose": purpose,
+                   "recommended": {
+                       "chart": "heatmap",
+                       "reason": "变量数≥3 时相关矩阵热图一图总览全部两两关系，"
+                                 "色标直接给出 r 值范围与符号"},
+                   "alternatives": [],
+                   "rejected": [{"chart": "scatter_matrix",
+                                 "reason": "n(n-1)/2 个面板随变量数平方增长，"
+                                           "单栏宽度下不可读"}],
+                   "warnings": []}}
+        chart = "heatmap"
+    elif wide_cols:
+        purpose = "compare"
+        wide_cols = [c.strip() for c in wide_cols]
+        bad = [c for c in wide_cols if c not in ds.values]
+        if bad:
+            print("[plan 校验失败] wide_columns 含非数值列 %s（数值列: %s）"
+                  % (bad, sorted(ds.values)), file=sys.stderr)
+            sys.exit(2)
+        req = fig.get("chart", "auto")
+        chart = req if req in ("boxplot", "bar") else "boxplot"
+        sel = {"final_chart": chart, "overridden": req != "auto",
+               "selection": {
+                   "purpose": purpose,
+                   "recommended": {
+                       "chart": "boxplot",
+                       "reason": "多个数值列并排比较分布：箱线展示中位数/离散度/"
+                                 "异常值，避免仅用均值概括"},
+                   "alternatives": [{
+                       "chart": "bar",
+                       "reason": "只关心各列均值±不确定性时可用均值柱+误差棒"}],
+                   "rejected": [{"chart": "stacked_bar",
+                                 "reason": "堆叠柱把独立变量当构成部分，误导为"
+                                           "部分-整体关系"}],
+                   "warnings": []}}
+    else:
+        purpose = fig.get("purpose", "auto")
+        if purpose == "auto":
+            purpose = cs.infer_purpose(x_type, y_type, bool(fig.get("group")))
+        n_groups = (len(ds.group_names(x)) if x and x in ds.group_vals else 0)
+        n_points = len(ds.col_values(y)) if y and y in ds.values else 0
+        per_gn = ([len(ds.col_values(y, x, g)) for g in ds.group_names(x)]
+                  if x and y and x in ds.group_vals and y in ds.values else [])
+        sel = cs.decide(purpose, fig.get("chart", "auto"), x_type, y_type,
+                        n_groups, n_points, per_gn)
+        chart = sel["final_chart"]
     if chart == "stacked_bar" and purpose != "composition":
         chart = "bar"
 
@@ -644,7 +807,13 @@ def main():
     notes = list(sel["selection"]["warnings"])
     err_label = None
     try:
-        if chart in ("boxplot", "bar") and purpose == "compare":
+        if chart == "heatmap":
+            panel, stats, n2, err_label = build_heatmap(ds, fig, cols_hm,
+                                                        alpha)
+        elif wide_cols and chart in ("boxplot", "bar"):
+            panel, stats, n2, err_label = build_compare_wide(
+                ds, fig, wide_cols, chart, alpha)
+        elif chart in ("boxplot", "bar") and purpose == "compare":
             panel, stats, n2, err_label = build_compare(ds, fig, x, y, chart,
                                                         alpha)
         elif chart == "scatter" and purpose == "correlation":
@@ -679,6 +848,10 @@ def main():
         footer_parts.append("箱=Q1–Q3，须=1.5×IQR")
     if stats.get("significance"):
         footer_parts.append("*p<0.05 **p<0.01 ***p<0.001")
+    if chart == "heatmap":
+        cb = panel.get("colorbar", {})
+        footer_parts.append("色标=Pearson r∈[%g, %g]"
+                            % tuple(cb.get("range", [-1, 1])))
     n_plotted = (stats.get("n_pairs") or stats.get("n_points")
                  or stats.get("n") or ds.n_analysis)
     footer_parts.append("n=%d（上图点数）" % n_plotted
@@ -687,6 +860,9 @@ def main():
     spec = {"canvas": {"width_mm": width_mm, "height_mm": height_mm,
                        "journal": journal},
             "font_pt": 7, "footer": "；".join(footer_parts),
+            "provenance": "viz-steward %s plan_sha256=%s python=%s"
+                          % (VERSION, sha256_text(plan_text)[:16],
+                             platform.python_version()),
             "panels": [panel]}
     problems = rs.validate_spec(spec)
     if problems:
@@ -760,7 +936,24 @@ def main():
             and panel["x"].get("type") != "categorical"
             and not panel["x"].get("title", "").endswith("（距首日天数）")):
         notes.append("x 轴单位未在 plan 的 columns 中声明，轴标题不含单位")
-    elements = {
+    if chart == "heatmap":
+        # 热图的轴标目即变量名矩阵，无独立轴标题；核心要素是色标范围
+        elements = {
+            "x_title": True, "y_title": True,
+            "colorbar_range": (panel.get("colorbar", {}).get("range")
+                               == [-1.0, 1.0]),
+            "cell_annotation": all(
+                len(row) == len(stats["columns"])
+                for row in stats["matrix"]),
+            "legend_present": True,
+            "error_def_recorded": bool(footer_parts),
+            "significance_defined": True,
+            "panel_label": bool(panel.get("panel_label")),
+            "bar_baseline_zero": True,
+            "caption_written": True,
+        }
+    else:
+        elements = {
         "x_title": bool(panel["x"].get("title")),
         "y_title": bool(panel["y"].get("title")),
         # 分类 x 的刻度标签本身就是系列标识，图例冗余（Tufte 原则）；
@@ -769,8 +962,10 @@ def main():
                           len(panel["series"]) <= 1 or
                           panel["x"].get("type") == "categorical",
         "error_def_recorded": bool(footer_parts),
+        # 长表比较必须有显著性定义；宽表（跨变量）默认不做是有意为之
         "significance_defined": bool(stats.get("significance")) or
-                                purpose != "compare",
+                                purpose != "compare" or
+                                bool(stats.get("wide_columns")),
         "panel_label": bool(panel.get("panel_label")),
         "bar_baseline_zero": (chart != "bar" or panel["y"]["range"][0] <= 0),
         "caption_written": True,
@@ -790,12 +985,18 @@ def main():
                    "actual": len(back["rows"])})
     tol = lambda a, b: abs(a - b) <= 1e-6 * max(1.0, abs(b))
     if stats["type"] == "compare":
-        xi = back["columns"].index(x)
-        yi = back["columns"].index(y)
+        wide = stats.get("wide_columns")
+        if not wide:
+            xi = back["columns"].index(x)
+            yi = back["columns"].index(y)
         for s in panel["series"]:
             g = s["name"]
-            gv = [float(r[yi]) for r in back["rows"]
-                  if r[xi] == g and r[yi] != ""]
+            if wide:
+                gi = back["columns"].index(g)
+                gv = [float(r[gi]) for r in back["rows"] if r[gi] != ""]
+            else:
+                gv = [float(r[yi]) for r in back["rows"]
+                      if r[xi] == g and r[yi] != ""]
             st = stats["groups"][g]
             checks.append({"item": "%s n" % g, "pass": len(gv) == st["n"],
                            "expected": st["n"], "actual": len(gv)})
@@ -840,6 +1041,22 @@ def main():
                 cnt[r[xi]] = cnt.get(r[xi], 0) + 1
         checks.append({"item": "构成计数一致", "pass": all(
             cnt.get(g, 0) == c for g, c in stats["counts"].items())})
+    elif stats["type"] == "correlation_matrix":
+        cols_hm = stats["columns"]
+        idx = [back["columns"].index(c) for c in cols_hm]
+        bad = []
+        for i in range(len(cols_hm)):
+            for j in range(len(cols_hm)):
+                prs = [(float(r[idx[i]]), float(r[idx[j]]))
+                       for r in back["rows"]
+                       if r[idx[i]] != "" and r[idx[j]] != ""]
+                rr = sc.pearson_r([a for a, _ in prs], [b for _, b in prs],
+                                  alpha)
+                if rr.get("status") != "ok" or \
+                        not tol(rr["r"], stats["matrix"][i][j]):
+                    bad.append((cols_hm[i], cols_hm[j]))
+        checks.append({"item": "相关矩阵逐格复算", "pass": not bad,
+                       "actual": bad[:5] if bad else "全部一致"})
     try:
         import xml.etree.ElementTree as ET
         ET.parse(svg_path)

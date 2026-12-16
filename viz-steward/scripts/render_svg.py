@@ -261,12 +261,25 @@ def _draw_series(p):
                               p._tx(xe), p._ty(r["slope"] * xe + r["intercept"]),
                               0.8, r.get("color", "#000000"), dash="2,1"))
         elif kind == "line":
-            pts = [(p._tx(d["x"]), p._ty(d["y"])) for d in s["points"]]
-            path = " ".join("%.3f,%.3f" % xy for xy in pts)
-            out.append('<polyline points="%s" fill="none" stroke="%s" '
-                       'stroke-width="0.8pt"/>' % (path, col))
-            for x, y in pts:
-                out.append(_c(x, y, 0.55, col))
+            # 缺测处以 {"break": true} 断开，不在缺失区间连线
+            segs, cur = [], []
+            for d in s["points"]:
+                if d.get("break"):
+                    if cur:
+                        segs.append(cur)
+                        cur = []
+                else:
+                    cur.append(d)
+            if cur:
+                segs.append(cur)
+            for seg in segs:
+                pts = [(p._tx(d["x"]), p._ty(d["y"])) for d in seg]
+                if len(pts) >= 2:
+                    path = " ".join("%.3f,%.3f" % xy for xy in pts)
+                    out.append('<polyline points="%s" fill="none" stroke="%s" '
+                               'stroke-width="0.8pt"/>' % (path, col))
+                for x, y in pts:
+                    out.append(_c(x, y, 0.55, col))
         elif kind == "histogram":
             for b in s["bins"]:
                 x0, x1 = p._tx(b["x0"]), p._tx(b["x1"])
@@ -286,6 +299,79 @@ def _draw_series(p):
         out.append(_l(xa, yv, xa, yv + 1.0, 0.5))
         out.append(_l(xb, yv, xb, yv + 1.0, 0.5))
         out.append(_t((xa + xb) / 2, yv - 0.8, br["label"], size=6))
+    return "".join(out)
+
+
+# ------------------------------------------------------------------ 热图
+def _div_color(t):
+    """发散色映射 t∈[0,1]：#2166AC → #F7F7F7 → #B2182B（RdBu 近似）。"""
+    lo, mid, hi = ((0x21, 0x66, 0xAC), (0xF7, 0xF7, 0xF7), (0xB2, 0x18, 0x2B))
+    t = min(max(t, 0.0), 1.0)
+    if t < 0.5:
+        u = t * 2
+        c = tuple(round(lo[i] + (mid[i] - lo[i]) * u) for i in range(3))
+    else:
+        u = (t - 0.5) * 2
+        c = tuple(round(mid[i] + (hi[i] - mid[i]) * u) for i in range(3))
+    return "#{:02X}{:02X}{:02X}".format(*c)
+
+
+def _draw_heatmap(p, base_size, tick_size):
+    out = []
+    s = p.s["series"][0]
+    labels = s["labels"]
+    mat = s["matrix"]
+    n = len(labels)
+    cb = p.s["colorbar"]
+    vmin, vmax = cb["range"]
+    x0, y0 = p.ox + p.ml, p.oy + p.mt
+    cw = p.pw / n
+    ch = p.ph / n
+    for i in range(n):
+        for j in range(n):
+            v = mat[i][j]
+            t = (v - vmin) / (vmax - vmin) if vmax > vmin else 0.5
+            fill = _div_color(t)
+            out.append(_r(x0 + j * cw, y0 + i * ch, cw, ch, fill,
+                          stroke="#FFFFFF", sw=0.4))
+            lum = es.rel_luminance(fill)
+            tcol = "#000000" if lum > 0.35 else "#FFFFFF"
+            out.append('<text x="%.3f" y="%.3f" font-size="%gpt" '
+                       'text-anchor="middle" fill="%s">%s</text>'
+                       % (x0 + (j + 0.5) * cw, y0 + (i + 0.62) * ch,
+                          tick_size - 0.5, tcol, "%.2f" % v))
+    for j, lab in enumerate(labels):
+        out.append(_t(x0 + (j + 0.5) * cw, y0 + n * ch + 2.6, lab,
+                      size=tick_size, anchor="end",
+                      rotate=-40, ))
+    for i, lab in enumerate(labels):
+        out.append(_t(x0 - 1.2, y0 + (i + 0.62) * ch, lab, size=tick_size,
+                      anchor="end"))
+    out.append(_l(x0, y0 + n * ch, x0 + n * cw, y0 + n * ch, 0.7))
+    out.append(_l(x0, y0, x0, y0 + n * ch, 0.7))
+    # 色标（线性渐变 + 三处刻度 + 标签）
+    bx = x0 + n * cw + 2.5
+    bw, bh = 2.2, min(p.ph, 30.0)
+    by = y0
+    out.append('<defs><linearGradient id="cbar-grad" x1="0" y1="1" '
+               'x2="0" y2="0">'
+               '<stop offset="0" stop-color="#2166AC"/>'
+               '<stop offset="0.5" stop-color="#F7F7F7"/>'
+               '<stop offset="1" stop-color="#B2182B"/>'
+               '</linearGradient></defs>')
+    out.append('<rect x="%.3f" y="%.3f" width="%.3f" height="%.3f" '
+               'fill="url(#cbar-grad)" stroke="#000000" stroke-width="0.4pt"/>'
+               % (bx, by, bw, bh))
+    for frac, val in ((0.0, vmin), (0.5, (vmin + vmax) / 2), (1.0, vmax)):
+        ty = by + (1 - frac) * bh
+        out.append(_l(bx + bw, ty, bx + bw + 0.8, ty, 0.4))
+        out.append(_t(bx + bw + 1.2, ty + 1.0, "%.2g" % val,
+                      size=tick_size - 0.5, anchor="start"))
+    out.append(_t(bx + bw / 2, by + bh + 3.0, cb.get("label", ""),
+                  size=tick_size, anchor="middle"))
+    if p.s.get("panel_label"):
+        out.append(_t(p.ox + 0.5, p.oy + 3.0, p.s["panel_label"],
+                      size=base_size + 1, weight="bold", anchor="start"))
     return "".join(out)
 
 
@@ -326,19 +412,34 @@ def render(spec):
                           default=0)
             legend_w = min(4.0 + longest * 1.5, pw * 0.35)
         p = Panel(ps, c * pw, r * ph, pw, ph, legend_w)
-        body.append(_draw_axes(p, base_size, tick_size))
-        body.append(_draw_series(p))
+        if ps.get("kind") == "heatmap":
+            labels = ps["series"][0]["labels"] if ps.get("series") else []
+            longest = max((len(str(x)) for x in labels), default=0)
+            p.ml = ps.get("margin_left",
+                          min(4.0 + longest * 1.55, pw * 0.42))
+            p.mb = ps.get("margin_bottom", min(6.0 + longest * 1.1,
+                                               ph * 0.40))
+            p.pw = pw - p.ml - p.mr - 8.0   # 右侧留色标位
+            p.ph = ph - p.mt - p.mb
+            body.append(_draw_heatmap(p, base_size, tick_size))
+        else:
+            body.append(_draw_axes(p, base_size, tick_size))
+            body.append(_draw_series(p))
         if legend_w > 0:
             body.append(_draw_legend(p, p.ox + p.ml + p.pw + 1.5,
                                      p.oy + p.mt + 3.0))
     if spec.get("footer"):
         body.append(_t(2.0, H - 0.8, spec["footer"],
                        size=max(base_size - 1, 5), anchor="start"))
-    return ('<?xml version="1.0" encoding="UTF-8"?>\n'
+    prov = ""
+    if spec.get("provenance"):
+        prov = ("<!-- %s -->\n"
+                % str(spec["provenance"]).replace("--", "—"))
+    return ('<?xml version="1.0" encoding="UTF-8"?>\n%s'
             '<svg xmlns="http://www.w3.org/2000/svg" width="%.1fmm" '
             'height="%.1fmm" viewBox="0 0 %.3f %.3f" '
             'font-family="%s">\n%s\n</svg>\n'
-            % (W, H, W, H, FONT, "\n".join(body)))
+            % (prov, W, H, W, H, FONT, "\n".join(body)))
 
 
 def validate_spec(spec):
@@ -356,6 +457,6 @@ def validate_spec(spec):
             if k not in p:
                 probs.append("panel %d 缺少 %s" % (i, k))
         if p.get("kind") not in ("bar", "boxplot", "scatter", "line",
-                                 "histogram"):
+                                 "histogram", "heatmap"):
             probs.append("panel %d 未知 kind=%r" % (i, p.get("kind")))
     return probs

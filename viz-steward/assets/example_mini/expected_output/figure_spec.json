@@ -37,6 +37,7 @@
   },
   "font_pt": 7,
   "footer": "n=9（上图点数）",
+  "provenance": "viz-steward 1.0.0 plan_sha256=ab38528e81bb73ef python=3.12.14",
   "panels": [
     {
       "kind": "line",
@@ -90,6 +91,9 @@
             {
               "x": 2,
               "y": 58.1
+            },
+            {
+              "break": true
             },
             {
               "x": 4,

@@ -1,0 +1,21 @@
+{
+  "case_id": "example-mini",
+  "source_note": "示例数据（合成，仅用于演示接口，非正式案例）",
+  "question": "某监测点 PM2.5 逐日变化趋势",
+  "inputs": [{"path": "mini.csv", "kind": "csv", "name": "air"}],
+  "columns": {
+    "date": {"role": "categorical"},
+    "pm25": {"role": "numeric", "unit": "µg/m^3", "valid_range": [0, 1000]},
+    "temperature": {"role": "numeric", "unit": "°C"}
+  },
+  "duplicate_policy": "drop_exact",
+  "figure": {
+    "title": "PM2.5 逐日变化",
+    "purpose": "trend",
+    "chart": "auto",
+    "x": "date",
+    "y": "pm25",
+    "journal": "generic",
+    "width": "single"
+  }
+}

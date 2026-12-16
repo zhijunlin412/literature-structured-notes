@@ -31,7 +31,7 @@ python /skills/weekly-skill/scripts/inspect_input.py --dir /input --out /app/wor
 
 - `inputs`：数据文件路径（/input 下的真实路径）；SQLite 需给出 `"kind": "sqlite"` 与 `"table"`。
 - `columns`：每个分析涉及的列声明 `role`（numeric/group/categorical）、`unit`、`valid_range`（来自数据字典；越界=无效置空，不插补）。
-- `analyses`：`describe`（可 `by` 分组）、`compare`（response+group，事后比较默认开）、`association`（两个分类列）。
+- `analyses`：`describe`（可 `by` 分组）、`compare`（response+group，事后比较默认开；配对设计用 `response`+`response2` 两列并加 `"paired": true`）、`correlation`（两个数值列 x/y，自动按正态性与偏度选 Pearson/Spearman 主口径）、`association`（两个分类列）。
 - `duplicate_policy` 默认 `drop_exact`（整行精确重复只保留首行并计数）；题目说明重复是合法重复测量时改 `keep` 并在 source_note 说明。
 - `source_note` 写数据来源与变体；`question` 写题目原文问题。
 
@@ -41,7 +41,7 @@ python /skills/weekly-skill/scripts/inspect_input.py --dir /input --out /app/wor
 python /skills/weekly-skill/scripts/analyze.py --plan /app/work/plan.json --out /app/work/analysis
 ```
 
-退出码 0=自检 PASS；3=自检 FAIL（读 self_check.json 定位，修 plan 重跑，幂等）。决策树：k=2 时正态→Welch t，否则 Mann–Whitney；k≥3 时正态+方差齐→ANOVA，正态+不齐→Welch ANOVA，非正态→Kruskal–Wallis；总检验显著才做事后比较（参数法两两 Welch t / 非参数 Dunn，均 Holm 校正）。
+退出码 0=自检 PASS；2=plan 校验失败（报错会列出可用列名，按提示修 plan）；3=自检 FAIL（读 self_check.json 定位，修 plan 重跑，幂等）。决策树：k=2 时正态→Welch t，否则 Mann–Whitney；k≥3 时正态+方差齐→ANOVA，正态+不齐→Welch ANOVA，非正态→Kruskal–Wallis；配对设计按差值正态性选配对 t / Wilcoxon 符号秩；相关分析按双变量正态性与 |偏度|≤1 选 Pearson / Spearman 主口径；总检验显著才做事后比较（参数法两两 Welch t / 非参数 Dunn，均 Holm 校正）。
 
 **第 5 步：交付**：
 

@@ -98,6 +98,9 @@ def _axis_title(axd):
 
 def _draw_panel(ax, ps, base):
     kind = ps["kind"]
+    if kind == "heatmap":
+        _draw_heatmap(ax, ps, base)
+        return
     if ps["y"].get("scale") == "log":
         ax.set_yscale("log")
     if ps["x"].get("scale") == "log" and ps["x"].get("type") != "categorical":
@@ -141,9 +144,20 @@ def _draw_panel(ax, ps, base):
                 ax.plot(xs, r["slope"] * xs + r["intercept"], "--",
                         color=r.get("color", "#000000"), linewidth=0.8)
         elif kind == "line":
-            ax.plot([d["x"] for d in s["points"]],
-                    [d["y"] for d in s["points"]], "-o", color=col,
-                    markersize=2.5, linewidth=0.8, label=name)
+            segs, cur = [], []
+            for d in s["points"]:
+                if d.get("break"):
+                    if cur:
+                        segs.append(cur)
+                        cur = []
+                else:
+                    cur.append(d)
+            if cur:
+                segs.append(cur)
+            for seg in segs:
+                ax.plot([d["x"] for d in seg], [d["y"] for d in seg],
+                        "-o", color=col, markersize=2.5, linewidth=0.8,
+                        label=name if seg is segs[0] else None)
         elif kind == "histogram":
             for b in s["bins"]:
                 ax.bar((b["x0"] + b["x1"]) / 2, b["count"],
@@ -198,3 +212,32 @@ def render_fmt(v):
     if av < 1e-3:
         return "%.1e" % v
     return "%g" % round(v, 6)
+
+
+def _draw_heatmap(ax, ps, base):
+    s = ps["series"][0]
+    labels = s["labels"]
+    mat = s["matrix"]
+    cb = ps["colorbar"]
+    im = ax.imshow(mat, cmap="RdBu_r", vmin=cb["range"][0],
+                   vmax=cb["range"][1], aspect="auto")
+    n = len(labels)
+    for i in range(n):
+        for j in range(n):
+            v = mat[i][j]
+            ax.text(j, i, "%.2f" % v, ha="center", va="center",
+                    fontsize=max(base - 1.5, 4.5),
+                    color="white" if abs(v) > 0.55 *
+                    max(abs(cb["range"][0]), abs(cb["range"][1]))
+                    else "black")
+    ax.set_xticks(range(n))
+    ax.set_xticklabels(labels, rotation=40, ha="right",
+                       fontsize=max(base - 1, 5))
+    ax.set_yticks(range(n))
+    ax.set_yticklabels(labels, fontsize=max(base - 1, 5))
+    bar = ax.figure.colorbar(im, ax=ax, fraction=0.046, pad=0.04)
+    bar.set_label(cb.get("label", ""), fontsize=max(base - 1, 5))
+    bar.ax.tick_params(labelsize=max(base - 1.5, 4.5))
+    if ps.get("panel_label"):
+        ax.text(-0.16, 1.04, ps["panel_label"], transform=ax.transAxes,
+                fontsize=base + 1, fontweight="bold")

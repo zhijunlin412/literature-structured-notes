@@ -19,6 +19,10 @@
      "columns": ["<数值列1>", "<数值列2>"], "by": "<分组列，可省略>"},
     {"id": "cmp1", "type": "compare", "dataset": "data1",
      "response": "<响应变量>", "group": "<分组变量>", "posthoc": true},
+    {"id": "cmp2", "type": "compare", "dataset": "data1", "paired": true,
+     "response": "<处理后数值列>", "response2": "<处理前数值列>"},
+    {"id": "corr1", "type": "correlation", "dataset": "data1",
+     "x": "<数值列1>", "y": "<数值列2>"},
     {"id": "assoc1", "type": "association", "dataset": "data1",
      "x": "<分类列1>", "y": "<分类列2>"}
   ]

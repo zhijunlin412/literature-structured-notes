@@ -1,0 +1,26 @@
+{
+  "air": {
+    "meta": {
+      "path": "D:\\Users\\波尔\\files\\sessions\\prod\\b5709bf0-3b50-4a1f-8d4a-8ce36f722c80\\bohrium\\viz-steward\\assets\\example_mini\\mini.csv",
+      "kind": "csv",
+      "table": null,
+      "encoding": "utf-8-sig",
+      "delimiter": ",",
+      "mojibake_repaired_cells": 0,
+      "sha256": "b3187bd3202b030bdab42bf8e40175ea1c17bda6ba54288e399700195596d372"
+    },
+    "n_raw": 10,
+    "n_duplicates_dropped": 0,
+    "n_analysis": 10,
+    "missing": {
+      "pm25": 1
+    },
+    "invalid": {},
+    "out_of_range": {},
+    "outliers_iqr": {},
+    "units": {
+      "pm25": "µg/m^3",
+      "temperature": "°C"
+    }
+  }
+}

@@ -189,6 +189,96 @@ class Dataset:
 
 # ---------------------------------------------------------------- 推断
 
+def run_paired(ds, col_a, col_b, alpha):
+    """配对设计：两列同单位数据按行配对（双缺失行成对剔除）。"""
+    va, vb = ds.values[col_a], ds.values[col_b]
+    pairs = [(x, y) for x, y in zip(va, vb) if x is not None and y is not None]
+    unit = ds.plan_cols.get(col_a, {}).get("unit") or ds.plan_cols.get(col_b, {}).get("unit")
+    res = {"type": "compare", "design": "paired", "response": f"{col_a} − {col_b}",
+           "columns": [col_a, col_b], "alpha": alpha, "decision_path": []}
+    if unit:
+        res["unit"] = unit
+    res["n_pairs"] = len(pairs)
+    if len(pairs) < 2:
+        res["status"] = "not_applicable"
+        res["reason"] = f"有效对子 n={len(pairs)} < 2，无法进行配对检验"
+        return res
+    a = [p[0] for p in pairs]
+    b = [p[1] for p in pairs]
+    diffs = [x - y for x, y in pairs]
+    res["describe"] = {col_a: sc.describe(a, alpha), col_b: sc.describe(b, alpha),
+                       "diff": sc.describe(diffs, alpha)}
+    if len(pairs) >= 3:
+        w, p, flt = sc.shapiro_wilk(diffs)
+        res["assumptions"] = {"shapiro_diff": {"W": w, "p": p, "ifault": flt}}
+        normal = flt != 6 and p >= ALPHA_ASSUME
+    else:
+        normal = False
+        res["assumptions"] = {"shapiro_diff": None,
+                              "normality_note": "对子数 < 3，正态性不可判，按非参数处理"}
+    res["decision_path"].append(
+        f"配对设计（{len(pairs)} 对）；差值正态性={'满足' if normal else '不满足/不可判'}"
+        f"（Shapiro–Wilk, α={ALPHA_ASSUME}）")
+    if normal:
+        test = sc.paired_ttest(a, b, alpha)
+        res["decision_path"].append("差值正态 → 配对 t 检验")
+    else:
+        test = sc.wilcoxon_signed_rank(a, b, alpha)
+        res["decision_path"].append("差值非正态/不可判 → Wilcoxon 符号秩检验")
+    res["test"] = test
+    res["status"] = "ok"
+    return res
+
+
+def run_correlation(ds, col_x, col_y, alpha):
+    """相关分析：双正态 → Pearson 为主，否则 Spearman 为主；两者都报告。"""
+    vx, vy = ds.values[col_x], ds.values[col_y]
+    pairs = [(x, y) for x, y in zip(vx, vy) if x is not None and y is not None]
+    res = {"type": "correlation", "x": col_x, "y": col_y, "alpha": alpha,
+           "n_pairs": len(pairs)}
+    ux = ds.plan_cols.get(col_x, {}).get("unit")
+    uy = ds.plan_cols.get(col_y, {}).get("unit")
+    res["units"] = {k: v for k, v in ((col_x, ux), (col_y, uy)) if v}
+    if len(pairs) < 4:
+        res["status"] = "not_applicable"
+        res["reason"] = f"有效成对观测 n={len(pairs)} < 4"
+        return res
+    x = [p[0] for p in pairs]
+    y = [p[1] for p in pairs]
+    pe = sc.pearson_r(x, y, alpha)
+    sp = sc.spearman_r(x, y, alpha)
+    normal = True
+    sw = {}
+    skews = {}
+    for name, vals in ((col_x, x), (col_y, y)):
+        d = sc.describe(vals, alpha)
+        sk = d.get("skewness")
+        if sk is not None:
+            skews[name] = sk
+        if 3 <= len(vals) <= 5000:
+            w, p, flt = sc.shapiro_wilk(vals)
+            sw[name] = {"W": w, "p": p}
+            if p < ALPHA_ASSUME:
+                normal = False
+    skewed = any(abs(v) > 1.0 for v in skews.values())
+    res["normality"] = sw
+    res["skewness"] = skews
+    res["pearson"] = pe
+    res["spearman"] = sp
+    res["primary"] = "pearson" if (normal and not skewed) else "spearman"
+    why = []
+    why.append("双变量正态性均满足" if normal else "至少一变量正态性不满足")
+    if skewed:
+        why.append("存在 |偏度|>1 的变量（" +
+                   "；".join(f"{k}={fnum(v)}" for k, v in skews.items() if abs(v) > 1.0) +
+                   "）")
+    res["decision_path"] = [
+        f"n={len(pairs)} 对；{'；'.join(why)}"
+        f"（Shapiro–Wilk, α={ALPHA_ASSUME}）→ 以 {'Pearson' if res['primary']=='pearson' else 'Spearman'} 为主口径"]
+    res["status"] = "ok"
+    return res
+
+
 def run_compare(ds, response, group, alpha, posthoc=True):
     """检验选择决策树：组数 → 正态性 → 方差齐性 → 参数/非参数。"""
     names = ds.group_names(group)
@@ -368,6 +458,44 @@ def build_report(ctx):
     for res in ctx["inference"]:
         if res.get("type") != "compare":
             continue
+        if res.get("design") == "paired":
+            add(f"### 配对比较：{res['response']}" +
+                (f"（单位：{res['unit']}）" if res.get("unit") else ""))
+            add("")
+            if res.get("status") == "not_applicable":
+                add(f"**不适用**：{res['reason']}")
+                add("")
+                continue
+            add("决策路径：" + " → ".join(res["decision_path"]))
+            add("")
+            t = res["test"]
+            if t.get("status") != "ok":
+                add(f"**无法计算**：{t.get('reason')}")
+                add("")
+                continue
+            add(f"- 方法：{t['method']}；有效对子 n={res['n_pairs']}")
+            if "df" in t:
+                add(f"- 统计量：t={fnum(t['statistic'])}（df={fnum(t['df'])}），"
+                    f"{pval(t['p'])}（α={res['alpha']}）")
+                add(f"- 均值差：{fnum(t['diff'])}（95%CI [{fnum(t['diff_ci'][0])}, "
+                    f"{fnum(t['diff_ci'][1])}]）" +
+                    (f"[{res['unit']}]" if res.get("unit") else ""))
+                add(f"- 效应量：dz={fnum(t['dz'])}（差值标准化，幅度：{effect_label_g(t['dz'])}）")
+            else:
+                add(f"- 统计量：W+={fnum(t['W_plus'])}，W−={fnum(t['W_minus'])}，"
+                    f"z={fnum(t['z'])}，{pval(t['p'])}")
+                add(f"- 效应量：matched-pairs rank-biserial r={fnum(t['rank_biserial_r'])}")
+                add(f"- 差值中位数：{fnum(t['median_diff'])}" +
+                    (f" [{res['unit']}]" if res.get("unit") else ""))
+            sig = t["p"] < res["alpha"]
+            add("")
+            add("**解释**：" + (
+                f"配对差值达到预设显著性水平（{pval(t['p'])} < α={res['alpha']}）。"
+                if sig else
+                f"配对差值未达到预设显著性水平（{pval(t['p'])} ≥ α={res['alpha']}）；"
+                "这不等于证明无差异。"))
+            add("")
+            continue
         add(f"### {res['response']} ~ {res['group']}" +
             (f"（单位：{res['unit']}）" if res.get("unit") else ""))
         add("")
@@ -451,6 +579,43 @@ def build_report(ctx):
                 add("（无）")
         add("")
     for res in ctx["inference"]:
+        if res.get("type") != "correlation":
+            continue
+        add(f"### 相关分析：{res['x']} × {res['y']}")
+        add("")
+        if res.get("status") == "not_applicable":
+            add(f"**不适用**：{res['reason']}")
+            add("")
+            continue
+        add("决策路径：" + " → ".join(res["decision_path"]))
+        add("")
+        un = res.get("units") or {}
+        if un:
+            add("单位：" + "；".join(f"{k} [{v}]" for k, v in un.items()))
+            add("")
+        for key, label in (("pearson", "Pearson"), ("spearman", "Spearman")):
+            r = res[key]
+            mark = "（主口径）" if res["primary"] == key else "（参照）"
+            if r.get("status") != "ok":
+                add(f"- {label}{mark}：无法计算（{r.get('reason')}）")
+                continue
+            ci = r.get("r_ci")
+            ci_txt = f"，95%CI [{fnum(ci[0])}, {fnum(ci[1])}]" if ci else ""
+            add(f"- {label} r={fnum(r['r'])}{mark}：n={r['n']}，{pval(r['p'])}{ci_txt}")
+        prim = res[res["primary"]]
+        if prim.get("status") == "ok":
+            add("")
+            strength = ("微弱" if abs(prim["r"]) < 0.3 else
+                        ("中等" if abs(prim["r"]) < 0.5 else
+                         ("较强" if abs(prim["r"]) < 0.7 else "强")))
+            add(f"**解释**：主口径（{res['primary']}）r={fnum(prim['r'])}，"
+                f"关联强度{strength}；r 只度量{'线性' if res['primary']=='pearson' else '单调'}"
+                "关联，不等于因果关系。" +
+                (f"相关达到显著性水平（{pval(prim['p'])}）。"
+                 if prim["p"] < res["alpha"] else
+                 f"相关未达到显著性水平（{pval(prim['p'])}）。"))
+        add("")
+    for res in ctx["inference"]:
         if res.get("type") != "association":
             continue
         add(f"### 关联：{res['x']} × {res['y']}")
@@ -481,7 +646,7 @@ def build_report(ctx):
 
 # ---------------------------------------------------------------- 图表
 
-def try_charts(compares, outdir):
+def try_charts(compares, desc_blocks, outdir):
     try:
         import matplotlib
         matplotlib.use("Agg")
@@ -509,6 +674,35 @@ def try_charts(compares, outdir):
         fig.savefig(p, dpi=110)
         plt.close(fig)
         made.append(p)
+    # 描述统计直方图（含纯 describe 案例）
+    seen_hist = set()
+    for ds, spec, _table in desc_blocks:
+        for col in spec["columns"]:
+            col = col.strip()
+            if col not in ds.values or col in seen_hist:
+                continue
+            seen_hist.add(col)
+            xs = ds.col_values(col)
+            if len(xs) < 3:
+                continue
+            fig, ax = plt.subplots(figsize=(6, 4))
+            ax.hist(xs, bins="auto", edgecolor="white")
+            m = sc.mean(xs)
+            med = sc.quantile_type7(xs, 0.5)
+            ax.axvline(m, color="red", linestyle="--", linewidth=1,
+                       label=f"mean={m:.4g}")
+            ax.axvline(med, color="green", linestyle=":", linewidth=1,
+                       label=f"median={med:.4g}")
+            ax.legend(fontsize=8)
+            unit = ds.plan_cols.get(col, {}).get("unit")
+            ax.set_xlabel(col + (f" [{unit}]" if unit else ""))
+            ax.set_ylabel("count")
+            ax.set_title(f"{ds.name}: {col} distribution (n={len(xs)})")
+            fig.tight_layout()
+            p = os.path.join(cdir, f"hist_{col}.png")
+            fig.savefig(p, dpi=110)
+            plt.close(fig)
+            made.append(p)
     return f"已生成 {len(made)} 张图" if made else "无可绘图数据"
 
 
@@ -531,6 +725,9 @@ def main():
     datasets = []
     for i, inp in enumerate(plan.get("inputs", [])):
         kind = inp.get("kind", "csv")
+        if not os.path.isfile(inp["path"]):
+            print(f"[plan 校验失败] 输入文件不存在: {inp['path']}", file=sys.stderr)
+            sys.exit(2)
         if kind == "sqlite":
             tab = tio.read_sqlite_table(inp["path"], inp["table"])
         else:
@@ -543,6 +740,48 @@ def main():
         print("plan.inputs 为空", file=sys.stderr)
         sys.exit(2)
     by_name = {d.name: d for d in datasets}
+
+    # ---- plan 校验：列引用与类型（失败时列出可用列，便于模型自查）----
+    VALID_TYPES = {"describe", "compare", "correlation", "association"}
+    plan_errors = []
+    for spec in plan.get("analyses", []):
+        t = spec.get("type")
+        if t not in VALID_TYPES:
+            plan_errors.append(f"未知 analysis 类型 {t!r}（可用: {sorted(VALID_TYPES)}）")
+            continue
+        ds = by_name.get(spec.get("dataset", datasets[0].name))
+        if ds is None:
+            plan_errors.append(f"analysis {spec.get('id')}: dataset "
+                               f"{spec.get('dataset')!r} 不存在（可用: {list(by_name)}）")
+            continue
+        avail = sorted(ds.columns)
+        def need(col, role_hint):
+            if col is None:
+                plan_errors.append(f"analysis {spec.get('id')}: 缺字段（{role_hint}）")
+            elif col.strip() not in avail:
+                plan_errors.append(
+                    f"analysis {spec.get('id')}: 列 {col!r} 不在表中（可用列: {avail}）")
+        if t == "describe":
+            for c in spec.get("columns", []):
+                need(c, "columns")
+            if spec.get("by"):
+                need(spec["by"], "by")
+        elif t == "compare":
+            need(spec.get("response"), "response")
+            if spec.get("paired"):
+                need(spec.get("response2"), "response2（配对第二列）")
+            else:
+                need(spec.get("group"), "group")
+        elif t == "correlation":
+            need(spec.get("x"), "x")
+            need(spec.get("y"), "y")
+        elif t == "association":
+            need(spec.get("x"), "x")
+            need(spec.get("y"), "y")
+    if plan_errors:
+        for e in plan_errors:
+            print(f"[plan 校验失败] {e}", file=sys.stderr)
+        sys.exit(2)
 
     limitations = []
     # ---- 描述统计 ----
@@ -580,6 +819,16 @@ def main():
     inference, compares = [], []
     for spec in plan.get("analyses", []):
         ds = by_name[spec.get("dataset", datasets[0].name)]
+        if spec.get("type") == "compare" and spec.get("paired"):
+            col_a, col_b = spec["response"].strip(), spec["response2"].strip()
+            if col_a not in ds.values or col_b not in ds.values:
+                inference.append({"type": "compare", "design": "paired",
+                                  "status": "not_applicable",
+                                  "reason": f"配对列缺失或非数值: {spec}"})
+                continue
+            res = run_paired(ds, col_a, col_b, alpha)
+            inference.append(res)
+            continue
         if spec.get("type") == "compare":
             resp, grp = spec["response"].strip(), spec["group"].strip()
             if resp not in ds.values or grp not in ds.group_vals:
@@ -591,6 +840,13 @@ def main():
             inference.append(res)
             if res.get("status") == "ok":
                 compares.append((ds, res))
+        elif spec.get("type") == "correlation":
+            cx, cy = spec["x"].strip(), spec["y"].strip()
+            if cx not in ds.values or cy not in ds.values:
+                inference.append({"type": "correlation", "status": "not_applicable",
+                                  "reason": f"列缺失或非数值: {spec}"})
+                continue
+            inference.append(run_correlation(ds, cx, cy, alpha))
         elif spec.get("type") == "association":
             xs, ys = ds.group_vals.get(spec["x"]), ds.group_vals.get(spec["y"])
             if xs is None or ys is None:
@@ -641,7 +897,7 @@ def main():
     with open(os.path.join(args.out, "inference.json"), "w", encoding="utf-8") as f:
         json.dump(inference, f, ensure_ascii=False, indent=2)
 
-    chart_note = try_charts(compares, args.out)
+    chart_note = try_charts(compares, desc_blocks, args.out)
 
     manifest = {"tool": "stats-steward analyze.py", "version": VERSION,
                 "ts_utc": datetime.now(timezone.utc).isoformat(),

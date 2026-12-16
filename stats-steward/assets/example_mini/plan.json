@@ -15,6 +15,8 @@
     {"id": "desc1", "type": "describe", "dataset": "mini",
      "columns": ["yield_g", "length_mm"], "by": "group"},
     {"id": "cmp1", "type": "compare", "dataset": "mini",
-     "response": "yield_g", "group": "group", "posthoc": true}
+     "response": "yield_g", "group": "group", "posthoc": true},
+    {"id": "corr1", "type": "correlation", "dataset": "mini",
+     "x": "yield_g", "y": "length_mm"}
   ]
 }

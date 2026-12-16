@@ -1,0 +1,24 @@
+{
+  "palette_check": {
+    "ok": true,
+    "pairs": [],
+    "luminance": {}
+  },
+  "export_violations": [],
+  "elements": {
+    "x_title": true,
+    "y_title": true,
+    "y_unit": true,
+    "x_unit": true,
+    "legend_present": true,
+    "error_def_recorded": true,
+    "significance_defined": true,
+    "panel_label": true,
+    "bar_baseline_zero": true,
+    "caption_written": true
+  },
+  "matplotlib": "PNG(300dpi)+PDF(fonttype=42) 已生成；字体=Microsoft YaHei",
+  "warnings": [
+    "x 轴为日期，已转换为距首日天数（首日=2026-03-01）"
+  ]
+}

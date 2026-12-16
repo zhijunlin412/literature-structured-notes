@@ -1,0 +1,30 @@
+{
+  "tool": "viz-steward viz_run.py",
+  "version": "1.0.0",
+  "ts_utc": "2026-12-16T10:59:43.208124+00:00",
+  "python": "3.12.14",
+  "plan_sha256": "ab38528e81bb73ef70099c67cd645f1179cabfa1b9ec4ed1743d271d6c1294e4",
+  "inputs": [
+    {
+      "name": "air",
+      "path": "D:\\Users\\波尔\\files\\sessions\\prod\\b5709bf0-3b50-4a1f-8d4a-8ce36f722c80\\bohrium\\viz-steward\\assets\\example_mini\\mini.csv",
+      "kind": "csv",
+      "table": null,
+      "encoding": "utf-8-sig",
+      "delimiter": ",",
+      "mojibake_repaired_cells": 0,
+      "sha256": "b3187bd3202b030bdab42bf8e40175ea1c17bda6ba54288e399700195596d372"
+    }
+  ],
+  "input_readonly": true,
+  "alpha": 0.05,
+  "duplicate_policy": "drop_exact",
+  "chart": "line",
+  "purpose": "trend",
+  "matplotlib": "PNG(300dpi)+PDF(fonttype=42) 已生成；字体=Microsoft YaHei",
+  "outputs": [
+    "figure.svg",
+    "figure.png",
+    "figure.pdf"
+  ]
+}

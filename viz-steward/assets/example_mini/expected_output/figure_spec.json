@@ -1,0 +1,124 @@
+{
+  "figure": {
+    "purpose": "trend",
+    "chart": "line",
+    "selection": {
+      "purpose": "trend",
+      "recommended": {
+        "chart": "line",
+        "reason": "时间/有序 x 的连续测量用折线+点表达趋势，x 轴保持真实间隔"
+      },
+      "alternatives": [
+        {
+          "chart": "scatter",
+          "reason": "测量点稀疏或不规则时只画散点，避免连线暗示未测量的中间值"
+        }
+      ],
+      "rejected": [
+        {
+          "chart": "bar",
+          "reason": "并列柱把时间/有序轴当无序类别，切断趋势的连续感知"
+        }
+      ],
+      "warnings": []
+    }
+  },
+  "stats": {
+    "type": "trend",
+    "chart": "line",
+    "x": "date",
+    "y": "pm25",
+    "n_points": 9
+  },
+  "canvas": {
+    "width_mm": 89.0,
+    "height_mm": 64.08,
+    "journal": "generic"
+  },
+  "font_pt": 7,
+  "footer": "n=9（上图点数）",
+  "panels": [
+    {
+      "kind": "line",
+      "panel_label": "a",
+      "x": {
+        "title": "date（距首日天数）",
+        "type": "continuous",
+        "range": [
+          0,
+          10
+        ],
+        "ticks": [
+          0.0,
+          2,
+          4,
+          6,
+          8,
+          10
+        ]
+      },
+      "y": {
+        "title": "pm25",
+        "unit": "µg/m^3",
+        "scale": "linear",
+        "range": [
+          20,
+          70
+        ],
+        "ticks": [
+          20,
+          30,
+          40,
+          50,
+          60,
+          70
+        ]
+      },
+      "series": [
+        {
+          "name": "pm25",
+          "color": "#D55E00",
+          "points": [
+            {
+              "x": 0,
+              "y": 35.2
+            },
+            {
+              "x": 1,
+              "y": 42.8
+            },
+            {
+              "x": 2,
+              "y": 58.1
+            },
+            {
+              "x": 4,
+              "y": 61.4
+            },
+            {
+              "x": 5,
+              "y": 47.9
+            },
+            {
+              "x": 6,
+              "y": 39.6
+            },
+            {
+              "x": 7,
+              "y": 33.0
+            },
+            {
+              "x": 8,
+              "y": 29.7
+            },
+            {
+              "x": 9,
+              "y": 26.4
+            }
+          ]
+        }
+      ],
+      "legend": false
+    }
+  ]
+}

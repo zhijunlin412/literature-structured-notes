@@ -20,14 +20,6 @@
       "pass": true
     },
     {
-      "item": "元素:y_unit",
-      "pass": true
-    },
-    {
-      "item": "元素:x_unit",
-      "pass": true
-    },
-    {
       "item": "元素:legend_present",
       "pass": true
     },

@@ -31,7 +31,9 @@ python /skills/weekly-skill/scripts/inspect_input.py --dir /input --out /app/wor
 
 - `inputs`：真实路径；SQLite 加 `"kind": "sqlite"` 与 `"table"`。
 - `columns`：涉及列声明 `role`（numeric/group/categorical）、`unit`、`valid_range`（越界=无效置空，不插补）。
-- `figure`：`purpose`（auto/compare/distribution/correlation/trend/composition）、`chart`（auto 或指定）、`x`/`y`/`group` 列名、`error_bar`（se/sd/ci95，柱图用）、`significance`（auto/none，比较图用）、`regression`（散点是否加回归线）、`y_scale`（linear/log）、`journal`（generic/nature/science/acs）、`width`（single/double）、`title`。
+- `figure`：`purpose`（auto/compare/distribution/correlation/trend/composition）、`chart`（auto 或指定 boxplot/bar/scatter/line/histogram/heatmap）、`x`/`y`/`group` 列名、`error_bar`（se/sd/ci95，柱图用）、`significance`（auto/none/always）、`regression`（散点是否加回归线）、`y_scale`（linear/log）、`journal`（generic/nature/science/acs）、`width`（single/double）、`title`。
+- **宽表并排比较**：不给 x/y，给 `wide_columns: [数值列…]`（列名作类别轴，箱线或均值柱）。跨列显著性默认不做（不同变量均值比较无统计意义），确有需要设 `significance: "always"`。单位不一致会警示共用 y 轴风险。
+- **相关矩阵热图**：`chart: "heatmap"`，`columns` 可选（默认全部数值列），输出 Pearson r 矩阵+色标（范围固定 [-1,1]）。长列名用 `col_labels: {原列名: 显示别名}` 控制画幅。
 - 一道题要多张图就写多个 plan 分别执行（幂等，输出目录分开）。
 
 **第 4 步：执行**：

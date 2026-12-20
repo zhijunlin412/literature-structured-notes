@@ -1,7 +1,7 @@
 {
   "tool": "pipeline-steward ingest_align.py",
   "version": "1.0.0",
-  "ts_utc": "2026-12-20T03:42:40Z",
+  "ts_utc": "2026-12-20T04:38:07Z",
   "plan_sha256": "0a473906fa60f527218dd920b69892666930b6b7cd0b9ef841c7f7aa82b4fa78",
   "sources": [
     {
@@ -177,7 +177,7 @@
     "n_unit_warnings": 0,
     "n_candidate_keys": 1,
     "n_sentinel_hits": 1,
-    "elapsed_s": 0.007
+    "elapsed_s": 0.009
   },
   "self_check": {
     "overall": "PASS",

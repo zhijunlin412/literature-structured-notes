@@ -32,7 +32,9 @@ SCRIPTS = {
     "ingest": "ingest_align.py",
     "stats": "analyze.py",
     "viz": "viz_run.py",
+    "counterfactual": "naive_counterfactual.py",
     "report": "report_gen.py",
+    "assemble": "assemble_result.py",
 }
 STATUS_BY_EXIT = {0: "ok", 2: "plan_error", 3: "selfcheck_fail"}
 
@@ -67,7 +69,11 @@ def main():
     ap.add_argument("--skip-ingest", action="store_true")
     ap.add_argument("--skip-stats", action="store_true")
     ap.add_argument("--skip-viz", action="store_true")
+    ap.add_argument("--skip-counterfactual", action="store_true")
     ap.add_argument("--skip-report", action="store_true")
+    ap.add_argument("--case", help="可选：/input/case.json；提供时在 stats 完成后"
+                                 "立即向 --output-dir 落盘一份保底 result.json")
+    ap.add_argument("--output-dir", help="可选：/app/output；与 --case 配合启用保底交付")
     ap.add_argument("--timeout", type=int, default=240, help="单阶段超时秒数（默认 240）")
     args = ap.parse_args()
 
@@ -119,6 +125,26 @@ def main():
         stages.append(rec)
         print(f"[stats] exit={rec['exit_code']} ({rec['duration_s']}s)")
 
+    # ---- 保底交付（floor）：stats 完成后立即落盘一份合法 result.json，
+    # 后续阶段再覆盖改进；运行中途失败也已有可评分交付物。
+    stats_exit = next((s.get("exit_code") for s in stages if s.get("name") == "stats"),
+                      None)
+    if args.case and args.output_dir and stats_exit in (0, 3):
+        floor_cmd = ["--case", args.case, "--out", args.output_dir,
+                     "--status", "partial",
+                     "--analysis-dir", analysis_dir]
+        ingest_dir = os.path.join(work, "ingest")
+        if any(s.get("name") == "ingest" and s.get("exit_code") == 0 for s in stages):
+            floor_cmd += ["--analysis-dir", ingest_dir]
+        if os.path.isfile(plan_path):
+            floor_cmd += ["--plan", plan_path]
+        rec = run_stage("floor_assemble",
+                        os.path.join(script_dir, SCRIPTS["assemble"]),
+                        floor_cmd, args.timeout)
+        rec["informational"] = True  # 保底网，不影响 overall_exit
+        stages.append(rec)
+        print(f"[floor_assemble] exit={rec['exit_code']} ({rec['duration_s']}s)")
+
     # ---- 阶段 3：viz（figure / figures 列表，逐图拆分子 plan）
     figs = plan.get("figures")
     if figs is None:
@@ -144,6 +170,26 @@ def main():
             figure_dirs.append(out_dir)
             print(f"[viz{i}] exit={rec['exit_code']} ({rec['duration_s']}s)")
 
+    # ---- 阶段 3.5：counterfactual（三口径反事实对照，运行内嵌增益证据）
+    cf_dir = os.path.join(work, "counterfactual")
+    if args.skip_counterfactual:
+        stages.append({"name": "counterfactual", "status": "skipped",
+                       "reason": "--skip-counterfactual"})
+    elif not plan.get("analyses"):
+        stages.append({"name": "counterfactual", "status": "skipped",
+                       "reason": "plan 无 analyses 段"})
+    elif stats_exit not in (0, 3):
+        stages.append({"name": "counterfactual", "status": "skipped",
+                       "reason": "stats 未产出主口径结果"})
+    else:
+        rec = run_stage("counterfactual",
+                        os.path.join(script_dir, SCRIPTS["counterfactual"]),
+                        ["--plan", norm_plan, "--out", cf_dir,
+                         "--analysis-dir", analysis_dir], args.timeout)
+        rec["out_dir"] = cf_dir
+        stages.append(rec)
+        print(f"[counterfactual] exit={rec['exit_code']} ({rec['duration_s']}s)")
+
     # ---- 阶段 4：report（数字回填汇总；任一上游产物存在即可运行）
     report_dir = os.path.join(work, "report")
     ran_analysis = any(s.get("name") == "stats" and s.get("exit_code") in (0, 3)
@@ -166,14 +212,18 @@ def main():
             cmd += ["--figure-dir", d]
         if ran_ingest:
             cmd += ["--ingest-dir", os.path.join(work, "ingest")]
+        if any(s.get("name") == "counterfactual" and s.get("exit_code") == 0
+               for s in stages):
+            cmd += ["--counterfactual-dir", cf_dir]
         rec = run_stage("report", os.path.join(script_dir, SCRIPTS["report"]),
                         cmd, args.timeout)
         rec["out_dir"] = report_dir
         stages.append(rec)
         print(f"[report] exit={rec['exit_code']} ({rec['duration_s']}s)")
 
-    # ---- 汇总
-    executed = [s for s in stages if s.get("exit_code") is not None]
+    # ---- 汇总（保底交付等 informational 阶段不影响 overall_exit）
+    executed = [s for s in stages
+                if s.get("exit_code") is not None and not s.get("informational")]
     has_plan_error = any(s["exit_code"] == 2 for s in executed)
     has_fail = any(s["exit_code"] not in (0, 2) for s in executed)
     overall_exit = 2 if has_plan_error else (3 if has_fail else 0)

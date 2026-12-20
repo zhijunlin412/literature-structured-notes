@@ -1,0 +1,27 @@
+{
+  "case_id": "example-mini",
+  "source_note": "随包最小示例数据（非正式案例）：mini.csv 主表 + mini_ref.csv 键值表",
+  "question": "A/B 两组的 value 是否存在差异？两表按样本编号能否对齐？",
+  "inputs": [
+    {"path": "mini.csv", "kind": "csv", "name": "main"},
+    {"path": "mini_ref.csv", "kind": "csv", "name": "ref"}
+  ],
+  "columns": {
+    "id": {"role": "categorical"},
+    "group": {"role": "group"},
+    "value": {"role": "numeric", "unit": "a.u.", "valid_range": [0, 100]}
+  },
+  "duplicate_policy": "drop_exact",
+  "alpha": 0.05,
+  "analyses": [
+    {"id": "cmp", "type": "compare", "response": "value",
+     "group": "group", "posthoc": true, "dataset": "main"}
+  ],
+  "figures": [
+    {"dataset": "main", "title": "A/B 两组 value 比较（示例）",
+     "purpose": "compare", "chart": "boxplot",
+     "x": "group", "y": "value",
+     "error_bar": "se", "significance": "auto",
+     "journal": "generic", "width": "single"}
+  ]
+}

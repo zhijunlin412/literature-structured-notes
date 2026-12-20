@@ -1,0 +1,44 @@
+{
+  "main": {
+    "meta": {
+      "path": "D:\\Users\\波尔\\files\\sessions\\prod\\5ec5f139-5a04-4be0-b838-237a21c08150\\bohrium\\pipeline-steward\\assets\\example_mini\\mini.csv",
+      "kind": "csv",
+      "table": null,
+      "encoding": "utf-8-sig",
+      "delimiter": ",",
+      "mojibake_repaired_cells": 0,
+      "sha256": "133df41d25c5c6ceb074f163a5c669ed8d32ae1a6402b6a7d740baa0803a586b"
+    },
+    "n_raw": 8,
+    "n_duplicates_dropped": 0,
+    "n_analysis": 8,
+    "missing": {
+      "value": 1
+    },
+    "invalid": {},
+    "out_of_range": {},
+    "outliers_iqr": {},
+    "units": {
+      "value": "a.u."
+    }
+  },
+  "ref": {
+    "meta": {
+      "path": "D:\\Users\\波尔\\files\\sessions\\prod\\5ec5f139-5a04-4be0-b838-237a21c08150\\bohrium\\pipeline-steward\\assets\\example_mini\\mini_ref.csv",
+      "kind": "csv",
+      "table": null,
+      "encoding": "utf-8-sig",
+      "delimiter": ",",
+      "mojibake_repaired_cells": 0,
+      "sha256": "ccd3942fad0020d8237a6ca7c0849abf3bc7fbfb41c5f3e09a944b2fbf97f2f4"
+    },
+    "n_raw": 7,
+    "n_duplicates_dropped": 0,
+    "n_analysis": 7,
+    "missing": {},
+    "invalid": {},
+    "out_of_range": {},
+    "outliers_iqr": {},
+    "units": {}
+  }
+}

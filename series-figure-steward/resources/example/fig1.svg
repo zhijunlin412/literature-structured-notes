@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 400 300" width="400" height="300" font-family="Arial">
+  <rect x="40" y="40" width="120" height="80" fill="#1f77b4" stroke="#2c2c2c" stroke-width="1.5"/>
+  <circle cx="260" cy="80" r="35" fill="#ff7f0e" stroke="#2c2c2c" stroke-width="1.5"/>
+  <line x1="160" y1="80" x2="225" y2="80" stroke="#2c2c2c" stroke-width="1.5"/>
+  <text x="60" y="90" font-size="12" fill="#333333">Control</text>
+  <text x="240" y="140" font-size="12" fill="#333333">Cells</text>
+  <text x="40" y="270" font-size="14" fill="#333333">Fig 1. Baseline</text>
+</svg>

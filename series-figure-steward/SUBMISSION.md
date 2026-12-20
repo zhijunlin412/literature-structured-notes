@@ -58,15 +58,24 @@
    `run` 一键完成后，fig2 的 Helvetica→Arial、#1f78b5→#1f77b4（ΔE 吸附）、
    字号 12.3/13.8→档位 12/14、线宽 1.6→1.5，文本逐字保留；verify 结论 success，
    result.json 全部必填字段填满。
-2. 边界套件 17/17 PASS（tests/edge_suite.py 实跑）：素材插入×2 且 id 前缀隔离与
-   C5 计数对账；`<style>` 级联统一；`!important` 告警；灰阶亮度吸附；位图与术语表
-   登记；合同方言三种 + 精确路径物化与 status 枚举映射；缺 case.json 退出码 2；
-   plan 后即存在保底 result.json；篡改文本/几何→verify 退出码 4；一键 run；
-   术语替换+保护词（Leucocyte→leukocyte 且 PBS buffer 不动，跨 tspan 别名
-   "样品预处理"→"样本前处理"按语义层核对）；深底 #1E3A5F 文本自动调白（C8 通过）；
-   PIL 兜底渲染产出合法 PNG；同类对象跨图同色（C9 通过）。
-3. 自检（series.py selftest）：流水线全绿后注入文本篡改，verify 必须拦截——已拦截，
+2. 边界套件 21/21 PASS（tests/edge_suite.py 实跑）：素材插入×2 且 id 前缀隔离与
+   C5 计数对账；裸词干目标（target=series_a、asset=sample_tube）插入；`<style>`
+   级联统一；`!important` 告警；灰阶亮度吸附；位图与术语表登记；合同方言三种 +
+   精确路径物化与 status 枚举映射；缺 case.json 退出码 2；plan 后即存在保底
+   result.json；篡改文本/几何→verify 退出码 4；一键 run；术语替换+保护词
+   （Leucocyte→leukocyte 且 PBS buffer 不动，跨 tspan 别名按语义层核对）；
+   深底 #1E3A5F 文本自动调白（C8 通过）；PIL 兜底渲染产出合法 PNG；同类对象跨图
+   同色（C9 通过）；对象类型色应用；style.json 背景色改写+联动白字；task.md
+   明示色值/字体确定性并入（优先级 style.json > task.md > 观测统计）。
+3. 集成样例（仿 01-03 结构：嵌套 style.json + 2 图 + 素材绑定带 stage/count）：
+   端到端 run 通过，素材按节点相邻放置（产物图已目检），类型色落到节点，
+   before/after 对照图随 verification.json 一并交付。
+4. 自检（series.py selftest）：流水线全绿后注入文本篡改，verify 必须拦截——已拦截，
    证明检查不是恒真。
+5. 平台实测：v1（仅基础车道）73.75；v2（+术语/深底/路径物化/PIL 兜底）74.0；
+   v3（+裸词干素材绑定修复）78.5——素材绑定是真实失分点，已修复并回归。
+   本版（v4）在 v3 基础上增加对象类型色应用、背景色改写、task.md 样式提示并入、
+   stage 感知放置与 before/after 对照图。
 
 仍会失败或有限制的情况（如实声明）：带组合选择器的复杂 CSS 不参与统一；
 生图模型车道未经真实工具验证（本包开发环境无此工具，按 PROMPT_LANE.md 的前提启用）；

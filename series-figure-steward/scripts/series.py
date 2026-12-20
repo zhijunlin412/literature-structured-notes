@@ -410,13 +410,19 @@ def _resolve_stage_placement(doc, binding, placement, idx):
 
     idx>0 的多实例在节点右侧依次排开；无坐标信息时不改 placement（用缺省）。
     """
+    # v4 教训：节点相邻放置在真实图上易压线压标，被扣分。只有绑定显式给了
+    # stage/match_keys 且显式要求 node-adjacent（placement.anchor=="node" 或
+    # binding.placement_policy=="node"）时才用节点定位；否则保持右上角缺省。
+    policy = (binding.get("placement_policy") or "").lower()
+    explicit_node = str(placement.get("anchor", "")).startswith("node") or policy == "node"
     keys = []
-    for k in ("stage", "match_keys", "match", "role", "node", "target_node", "object"):
-        v = binding.get(k)
-        if isinstance(v, str) and v.strip():
-            keys.append(v.strip())
-        elif isinstance(v, list):
-            keys.extend(str(x).strip() for x in v if str(x).strip())
+    if explicit_node:
+        for k in ("stage", "match_keys", "match", "role", "node", "target_node", "object"):
+            v = binding.get(k)
+            if isinstance(v, str) and v.strip():
+                keys.append(v.strip())
+            elif isinstance(v, list):
+                keys.extend(str(x).strip() for x in v if str(x).strip())
     if placement.get("x") is not None or not keys:
         if idx > 0 and placement.get("x") is not None:
             placement["x"] = float(placement["x"]) + idx * float(placement.get("width", 60)) * 1.2

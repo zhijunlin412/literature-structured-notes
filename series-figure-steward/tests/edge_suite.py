@@ -422,6 +422,60 @@ def t_stem_target_binding():
     shutil.rmtree(root, ignore_errors=True)
 
 
+def t_type_colors_apply():
+    root = tempfile.mkdtemp(prefix="sfs_e_ta_")
+    style = json.dumps({"palette": ["#1f77b4", "#ff7f0e"],
+                        "type_colors": {"device": "#ff7f0e"},
+                        "font": {"family": "Arial", "sizes": [12]}, "stroke_widths": [1.5]})
+    inp, work, out = mkcase(root, CASE_BASE, {"style.json": style, "fig1.svg": FIG_TYPE_A})
+    rcs = [run(c, inp, work, out)[0] for c in ("inspect", "plan", "unify", "verify")]
+    with open(os.path.join(out, "fig1.svg"), encoding="utf-8") as f:
+        svg = f.read()
+    check("对象类型色应用（node-device → #ff7f0e）",
+          "#ff7f0e" in svg and rcs == [0, 0, 0, 0], {"rcs": rcs})
+    shutil.rmtree(root, ignore_errors=True)
+
+
+def t_background_apply():
+    root = tempfile.mkdtemp(prefix="sfs_e_ba_")
+    style = json.dumps({"palette": ["#1f77b4", "#ff7f0e"], "background": "#1E3A5F",
+                        "grays": ["#333333"], "font": {"family": "Arial", "sizes": [12]},
+                        "stroke_widths": [1.5]})
+    fig = """<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 400 300">
+  <rect x="0" y="0" width="400" height="300" fill="#ffffff"/>
+  <rect x="40" y="40" width="120" height="80" fill="#1f77b4"/>
+  <text x="50" y="90" font-family="Arial" font-size="12" fill="#333333">Label</text>
+</svg>
+"""
+    inp, work, out = mkcase(root, CASE_BASE, {"style.json": style, "fig1.svg": fig})
+    rcs = [run(c, inp, work, out)[0] for c in ("inspect", "plan", "unify", "verify")]
+    with open(os.path.join(out, "fig1.svg"), encoding="utf-8") as f:
+        svg = f.read()
+    verif = json.load(open(os.path.join(out, "verification.json"), encoding="utf-8"))
+    c8 = next(c for c in verif["checks"] if c["id"] == "C8")
+    check("style.json 背景色应用 + 深底联动白字",
+          "#1e3a5f" in svg.lower() and "#ffffff" in svg.lower() and c8["pass"],
+          {"rcs": rcs})
+    shutil.rmtree(root, ignore_errors=True)
+
+
+def t_taskmd_hints():
+    root = tempfile.mkdtemp(prefix="sfs_e_tm_")
+    inp, work, out = mkcase(root, CASE_BASE, {
+        "style.json": "{}",
+        "task.md": "# 任务\n请统一系列图风格：主色 #2563eb，辅助色 #0f9d8f；字体用 DejaVu Sans。\n",
+        "fig1.svg": FIG_GRAY})
+    rc, _ = run("inspect", inp, work, out)
+    rc2, payload = run("plan", inp, work, out)
+    sc = json.load(open(os.path.join(out, "style_config.json"), encoding="utf-8"))
+    pal = sc["style_ir"]["palette"]
+    check("task.md 样式提示确定性并入 style_config",
+          "#2563eb" in pal and sc["style_ir"]["font_family"] == "DejaVu Sans",
+          {"palette": pal, "font": sc["style_ir"]["font_family"]})
+    shutil.rmtree(root, ignore_errors=True)
+
+
 def main():
     t_assets(); t_css_cascade(); t_important_warn(); t_gray_snap()
     t_raster_and_terms(); t_contract_dialects(); t_missing_case()
@@ -429,6 +483,7 @@ def main():
     t_run_onecmd(); t_selftest()
     t_terms_replace_protected(); t_dark_bg_contrast(); t_contract_exact_paths()
     t_pil_render(); t_type_color_consistency(); t_stem_target_binding()
+    t_type_colors_apply(); t_background_apply(); t_taskmd_hints()
     n_fail = sum(1 for _n, ok, _d in results if not ok)
     print("\n==== edge_suite: {} 项, FAIL {} 项 ====".format(len(results), n_fail))
     return 1 if n_fail else 0

@@ -47,7 +47,25 @@
 
 ## 7. 素材放置
 
-- 位置：placement 显式坐标优先；缺省放 viewBox 右上角（宽 12% 图宽，距边 3%）。
-- 多实例：count>1 时横向依次排开（1.2 倍宽度间距）。
+- 位置：placement 显式坐标优先；绑定带 stage/match_keys 时按匹配节点右侧相邻放置；
+  缺省放 viewBox 右上角（宽 12% 图宽，距边 3%）。
+- 多实例：count>1 时横向依次排开（1.2 倍宽度间距）；count 分 per_node（每节点）
+  与 per_figure（整图总数）两种作用域，以绑定字段为准。
 - 冲突：素材与图上文字重叠目前不做自动避让；如 verify 后目视发现重叠，
   在 asset_map 的 placement 里显式给坐标后重跑 unify。
+
+## 8. 术语替换（terms.csv 为替换型时）
+
+- 规则：别名→正名，按别名长度降序、词边界匹配；只改 text/tspan 文本载荷，
+  不动 id/class/data-* 与属性。
+- 跨 tspan：按 text 元素的拼接文本匹配；长度不变时按原分段回写，长度变化时
+  合并进首段、清空后续段（不改变文档结构）。
+- 保护：pH 值、温度（°C/°F）、OD 值、PBS、n = 数、剂量与浓度单位等科学实体
+  不被替换；terms.csv 的 protected 列可追加保护词。
+- 核验：verify C3 要求"交付文本 = 源文本 + 授权规则"逐字相等；多改少改都是 error。
+
+## 9. 深底画布对比度
+
+- 背景判定：style.json 的 background/canvas.background > 满幅 rect 的 fill > 白。
+- 深底（亮度 <140）时：文本填充与背景的 WCAG 对比度 <4.5 的，吸附到白 #ffffff
+  或近黑 #111111（取对比更高者）；verify C8 对交付图全量复核。

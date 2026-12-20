@@ -1,0 +1,12 @@
+{
+  "palette": {
+    "primary": "#1f77b4",
+    "secondary": "#ff7f0e",
+    "neutral": ["#333333", "#666666"]
+  },
+  "font": {
+    "family": "Arial",
+    "sizes": {"tick": 10, "label": 12, "title": 14}
+  },
+  "stroke_widths": [1.0, 1.5, 2.0]
+}

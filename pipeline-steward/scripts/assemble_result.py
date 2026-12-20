@@ -20,6 +20,7 @@ ARTIFACTS = ["data_audit.json", "descriptive.json", "inference.json",
              "report.md", "figure_spec.json", "caption.md",
              "quality_check.json", "run_manifest.json", "self_check.json",
              "plan.json", "plot_figure.py", "field_mapping.json",
+             "counterfactual.json",
              "pipeline_manifest.json", "report_self_check.json"]
 ARTIFACT_PREFIX = ["cleaned_", "figure."]
 

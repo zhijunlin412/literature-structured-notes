@@ -174,9 +174,9 @@ def t_raster_and_terms():
     rc_v, _ = run("verify", inp, work, out)
     verif = json.load(open(os.path.join(out, "verification.json"), encoding="utf-8"))
     c7 = next(c for c in verif["checks"] if c["id"] == "C7")
-    check("位图登记 + 术语表登记（rows=2，不翻译）",
+    check("位图登记 + 术语表登记（glossary 模式，不翻译）",
           rc_i == 0 and len(insp["raster_figures"]) == 1 and c7["pass"]
-          and c7["detail"]["rows"] == 2, {"c7": c7})
+          and c7["detail"].get("mode") == "glossary", {"c7": c7})
     shutil.rmtree(root, ignore_errors=True)
 
 
@@ -280,11 +280,133 @@ def t_selftest():
           payload)
 
 
+FIG_TERMS = """<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 400 300">
+  <rect x="40" y="40" width="120" height="80" fill="#1f77b4"/>
+  <text x="50" y="80" font-family="Helvetica" font-size="12" fill="#333333">Leucocyte in PBS buffer</text>
+  <text x="50" y="120" font-family="Helvetica" font-size="12" fill="#333333"><tspan>Step 1: 样品</tspan><tspan>预处理 done</tspan></text>
+</svg>
+"""
+
+FIG_DARK = """<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 400 300">
+  <rect x="0" y="0" width="400" height="300" fill="#1E3A5F"/>
+  <rect x="40" y="40" width="120" height="80" fill="#1f77b4"/>
+  <text x="50" y="90" font-family="Arial" font-size="12" fill="#333333">Dark label</text>
+</svg>
+"""
+
+FIG_TYPE_A = """<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 400 300">
+  <rect class="node-device" x="40" y="40" width="120" height="80" fill="#1f77b4"/>
+  <text x="50" y="90" font-family="Arial" font-size="12" fill="#333333">Incubator</text>
+</svg>
+"""
+
+FIG_TYPE_B = """<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 400 300">
+  <rect class="node-device" x="40" y="40" width="120" height="80" fill="#1f78b5"/>
+  <circle class="node-sample" cx="260" cy="80" r="30" fill="#ff7f0e"/>
+  <text x="50" y="90" font-family="Arial" font-size="12" fill="#333333">Reader</text>
+</svg>
+"""
+
+
+def t_terms_replace_protected():
+    root = tempfile.mkdtemp(prefix="sfs_e_tr_")
+    case = {"case_id": "edge-terms",
+            "output_contract": {"required": ["figures", "style_config", "verification", "status"]}}
+    terms = "variant,canonical\nLeucocyte,leukocyte\n样品预处理,样本前处理\n"
+    inp, work, out = mkcase(root, case, {"style.json": STYLE, "fig1.svg": FIG_TERMS,
+                                         "terms.csv": terms})
+    rcs = [run(c, inp, work, out)[0] for c in ("inspect", "plan", "unify", "verify", "assemble")]
+    with open(os.path.join(out, "fig1.svg"), encoding="utf-8") as f:
+        svg = f.read()
+    # 语义层检查：可见文本（跨 tspan 合并）而非原始标记子串
+    import xml.etree.ElementTree as ET
+    root_svg = ET.fromstring(svg)
+    visible = "".join(t for e in root_svg.iter() if e.tag.endswith("text")
+                      for t in e.itertext())
+    verif = json.load(open(os.path.join(out, "verification.json"), encoding="utf-8"))
+    c3 = next(c for c in verif["checks"] if c["id"] == "C3")
+    c7 = next(c for c in verif["checks"] if c["id"] == "C7")
+    ok = ("leukocyte in PBS buffer" in visible and "PBS buffer" in visible
+          and "样本前处理" in visible and "Leucocyte" not in visible
+          and c3["pass"] and c7["pass"] and rcs == [0, 0, 0, 0, 0])
+    check("术语替换+保护词（PBS buffer 不动，跨 tspan 合并）", ok,
+          {"rcs": rcs, "c7": c7["detail"]})
+    shutil.rmtree(root, ignore_errors=True)
+
+
+def t_dark_bg_contrast():
+    root = tempfile.mkdtemp(prefix="sfs_e_db_")
+    inp, work, out = mkcase(root, CASE_BASE, {"style.json": STYLE, "fig1.svg": FIG_DARK})
+    rcs = [run(c, inp, work, out)[0] for c in ("inspect", "plan", "unify", "verify")]
+    with open(os.path.join(out, "fig1.svg"), encoding="utf-8") as f:
+        svg = f.read()
+    verif = json.load(open(os.path.join(out, "verification.json"), encoding="utf-8"))
+    c8 = next(c for c in verif["checks"] if c["id"] == "C8")
+    check("深底 #1E3A5F 文本自动调白（C8 通过）",
+          "#ffffff" in svg.lower() and c8["pass"], {"rcs": rcs, "c8": c8["detail"]})
+    shutil.rmtree(root, ignore_errors=True)
+
+
+def t_contract_exact_paths():
+    root = tempfile.mkdtemp(prefix="sfs_e_xp_")
+    case = {"case_id": "edge-paths", "output_contract": {
+        "series_a": {"type": "path", "required": True, "value": "exports/fig1_unified.svg"},
+        "style_guide": {"type": "path", "required": True, "value": "style_guide.json"},
+        "status": {"type": "string", "required": True,
+                   "enum": ["ok", "partial", "needs_review"]}}}
+    inp, work, out = mkcase(root, case, {"style.json": STYLE, "fig1.svg": FIG_GRAY})
+    for c in ("inspect", "plan", "unify", "verify"):
+        run(c, inp, work, out)
+    rc, _ = run("assemble", inp, work, out)
+    res = json.load(open(os.path.join(out, "result.json"), encoding="utf-8"))
+    p1 = os.path.isfile(os.path.join(out, "exports", "fig1_unified.svg"))
+    p2 = os.path.isfile(os.path.join(out, "style_guide.json"))
+    check("合同精确路径物化 + status 枚举映射",
+          p1 and p2 and res.get("status") in ("ok", "partial", "needs_review"),
+          {"status": res.get("status"), "p1": p1, "p2": p2})
+    shutil.rmtree(root, ignore_errors=True)
+
+
+def t_pil_render():
+    try:
+        import PIL  # noqa
+    except ImportError:
+        check("PIL 兜底渲染（本机无 PIL，跳过）", True, "skipped")
+        return
+    root = tempfile.mkdtemp(prefix="sfs_e_pil_")
+    inp, work, out = mkcase(root, CASE_BASE, {"style.json": STYLE, "fig1.svg": FIG_DARK})
+    for c in ("inspect", "plan", "unify"):
+        run(c, inp, work, out)
+    rc, payload = run("render", inp, work, out)
+    png = os.path.join(out, "fig1.png")
+    ok = os.path.isfile(png) and os.path.getsize(png) > 500
+    check("PIL 兜底渲染产出非空 PNG", ok, {"rc": rc, "payload": payload})
+    shutil.rmtree(root, ignore_errors=True)
+
+
+def t_type_color_consistency():
+    root = tempfile.mkdtemp(prefix="sfs_e_tc_")
+    inp, work, out = mkcase(root, CASE_BASE, {"style.json": STYLE,
+                                              "fig1.svg": FIG_TYPE_A, "fig2.svg": FIG_TYPE_B})
+    rcs = [run(c, inp, work, out)[0] for c in ("inspect", "plan", "unify", "verify")]
+    verif = json.load(open(os.path.join(out, "verification.json"), encoding="utf-8"))
+    c9 = next(c for c in verif["checks"] if c["id"] == "C9")
+    check("同类对象跨图同色（node-device 两图一致 → C9 通过）",
+          c9["pass"], {"rcs": rcs, "c9": c9["detail"]})
+    shutil.rmtree(root, ignore_errors=True)
+
+
 def main():
     t_assets(); t_css_cascade(); t_important_warn(); t_gray_snap()
     t_raster_and_terms(); t_contract_dialects(); t_missing_case()
     t_early_partial(); t_tamper_block(); t_tamper_geometry()
     t_run_onecmd(); t_selftest()
+    t_terms_replace_protected(); t_dark_bg_contrast(); t_contract_exact_paths()
+    t_pil_render(); t_type_color_consistency()
     n_fail = sum(1 for _n, ok, _d in results if not ok)
     print("\n==== edge_suite: {} 项, FAIL {} 项 ====".format(len(results), n_fail))
     return 1 if n_fail else 0

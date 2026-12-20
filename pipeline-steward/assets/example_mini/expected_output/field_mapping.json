@@ -1,0 +1,195 @@
+{
+  "tool": "pipeline-steward ingest_align.py",
+  "version": "1.0.0",
+  "ts_utc": "2026-12-20T03:42:40Z",
+  "plan_sha256": "0a473906fa60f527218dd920b69892666930b6b7cd0b9ef841c7f7aa82b4fa78",
+  "sources": [
+    {
+      "name": "main",
+      "path": "D:\\Users\\波尔\\files\\sessions\\prod\\5ec5f139-5a04-4be0-b838-237a21c08150\\bohrium\\pipeline-steward\\assets\\example_mini\\mini.csv",
+      "kind": "csv",
+      "table": null,
+      "sibling_of": null,
+      "sha256": "133df41d25c5c6ceb074f163a5c669ed8d32ae1a6402b6a7d740baa0803a586b",
+      "encoding": "utf-8-sig",
+      "row_count": 8,
+      "column_count": 3
+    },
+    {
+      "name": "ref",
+      "path": "D:\\Users\\波尔\\files\\sessions\\prod\\5ec5f139-5a04-4be0-b838-237a21c08150\\bohrium\\pipeline-steward\\assets\\example_mini\\mini_ref.csv",
+      "kind": "csv",
+      "table": null,
+      "sibling_of": null,
+      "sha256": "ccd3942fad0020d8237a6ca7c0849abf3bc7fbfb41c5f3e09a944b2fbf97f2f4",
+      "encoding": "utf-8-sig",
+      "row_count": 7,
+      "column_count": 2
+    }
+  ],
+  "columns": [
+    {
+      "source": "main",
+      "name": "id",
+      "norm_key": "id",
+      "declared_role": "categorical",
+      "declared_unit": null,
+      "counts": {
+        "number": 0,
+        "sentinel": 0,
+        "empty": 0,
+        "text": 8
+      },
+      "numeric_ratio": 0.0,
+      "n_distinct": 8,
+      "n_values": 8,
+      "integer_like": false
+    },
+    {
+      "source": "main",
+      "name": "group",
+      "norm_key": "group",
+      "declared_role": "group",
+      "declared_unit": null,
+      "counts": {
+        "number": 0,
+        "sentinel": 0,
+        "empty": 0,
+        "text": 8
+      },
+      "numeric_ratio": 0.0,
+      "n_distinct": 2,
+      "n_values": 8,
+      "integer_like": false
+    },
+    {
+      "source": "main",
+      "name": "value",
+      "norm_key": "value",
+      "declared_role": "numeric",
+      "declared_unit": "a.u.",
+      "counts": {
+        "number": 7,
+        "sentinel": 1,
+        "empty": 0,
+        "text": 0
+      },
+      "numeric_ratio": 1.0,
+      "n_distinct": 7,
+      "n_values": 7,
+      "integer_like": false,
+      "min": 10.5,
+      "max": 13.1,
+      "median": 12.4
+    },
+    {
+      "source": "ref",
+      "name": "ID",
+      "norm_key": "id",
+      "declared_role": null,
+      "declared_unit": null,
+      "counts": {
+        "number": 0,
+        "sentinel": 0,
+        "empty": 0,
+        "text": 7
+      },
+      "numeric_ratio": 0.0,
+      "n_distinct": 7,
+      "n_values": 7,
+      "integer_like": false
+    },
+    {
+      "source": "ref",
+      "name": "label",
+      "norm_key": "label",
+      "declared_role": null,
+      "declared_unit": null,
+      "counts": {
+        "number": 0,
+        "sentinel": 0,
+        "empty": 0,
+        "text": 7
+      },
+      "numeric_ratio": 0.0,
+      "n_distinct": 7,
+      "n_values": 7,
+      "integer_like": false
+    }
+  ],
+  "name_variants": [
+    {
+      "norm_key": "id",
+      "variants": [
+        {
+          "source": "main",
+          "name": "id"
+        },
+        {
+          "source": "ref",
+          "name": "ID"
+        }
+      ]
+    }
+  ],
+  "type_confusions": [],
+  "unit_warnings": [],
+  "candidate_keys": [
+    {
+      "norm_key": "id",
+      "left": {
+        "source": "main",
+        "column": "id"
+      },
+      "right": {
+        "source": "ref",
+        "column": "ID"
+      },
+      "n_left": 8,
+      "n_right": 7,
+      "n_overlap": 7,
+      "coverage_left": 0.875,
+      "coverage_right": 1.0,
+      "left_unique": true,
+      "right_unique": true,
+      "relation": "1:1",
+      "note": "仅评估键重合度，未做任何连接；未匹配键行见 coverage 差额"
+    }
+  ],
+  "sentinel_hits": [
+    {
+      "source": "main",
+      "column": "value",
+      "count": 1
+    }
+  ],
+  "version_notes": [],
+  "plan_crossref": {
+    "plan_columns_missing_in_sources": [],
+    "note": "plan.columns 全部列名均能在来源中找到"
+  },
+  "read_errors": {},
+  "summary": {
+    "n_sources": 2,
+    "n_columns": 5,
+    "n_name_variant_groups": 1,
+    "n_type_confusions": 0,
+    "n_unit_warnings": 0,
+    "n_candidate_keys": 1,
+    "n_sentinel_hits": 1,
+    "elapsed_s": 0.007
+  },
+  "self_check": {
+    "overall": "PASS",
+    "checks": [
+      {
+        "item": "重读 main 行数与列名一致",
+        "pass": true
+      },
+      {
+        "item": "重读 ref 行数与列名一致",
+        "pass": true
+      }
+    ]
+  }
+}

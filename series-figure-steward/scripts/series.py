@@ -401,10 +401,15 @@ def cmd_unify(a):
     out_figures = []
     errors = []
 
+    def _fig_keys(name):
+        bn = os.path.basename(str(name))
+        return {bn, os.path.splitext(bn)[0]}
+
     targets = {}
     for b in (plan.get("assets") or []):
         if b.get("target_figure") and b.get("asset_path"):
-            targets.setdefault(os.path.basename(str(b["target_figure"])), []).append(b)
+            for k in _fig_keys(b["target_figure"]):
+                targets.setdefault(k, []).append(b)
 
     terms_info = insp.get("terms_info") or {}
     terms_rules = terms_info.get("rules") if terms_info.get("mode") == "replace" else []
@@ -433,8 +438,10 @@ def cmd_unify(a):
                 n_fix = _contrast_fix(doc, bg_rgb, flog)
                 flog.append({"kind": "summary", "contrast_fixes": n_fix,
                              "background": bg_hex, "background_source": bg_src})
-            # 4) 素材插入（stage 感知放置）
-            for b in targets.get(name, []):
+            # 4) 素材插入（stage 感知放置；目标按文件名或词干单次命中）
+            bindings_here = targets.get(name) or \
+                targets.get(os.path.splitext(name)[0]) or []
+            for b in bindings_here:
                 for i in range(max(1, int(b.get("count", 1)))):
                     plc = dict(b.get("placement") or {})
                     _resolve_stage_placement(doc, b, plc, i)
@@ -611,7 +618,12 @@ def cmd_verify(a):
     for b in amap.get("bindings", []):
         if not b.get("target_figure"):
             continue
-        out_p = os.path.join(a.out, os.path.basename(str(b["target_figure"])))
+        bn = os.path.basename(str(b["target_figure"]))
+        out_p = os.path.join(a.out, bn)
+        if not os.path.isfile(out_p) and not os.path.splitext(bn)[1]:
+            alt = os.path.join(a.out, bn + ".svg")
+            if os.path.isfile(alt):
+                out_p = alt
         if not os.path.isfile(out_p):
             asset_detail.append({"asset": b["asset"], "ok": False, "reason": "target_missing"})
             continue

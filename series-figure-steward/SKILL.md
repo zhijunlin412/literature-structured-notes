@@ -42,10 +42,20 @@ terms.csv（术语表）、位图输入。产物 `/app/work/inspection.json` 含
    且任务确实需要生成新位图（如纹理底图、纯插画）时启用：按 `resources/PROMPT_LANE.md`
    的模板，把 style_config 的色值/字体/画法**逐字**拼进 prompt（禁模糊风格词），
    同系列只换内容块；调用记录写进 change_log。没有声明工具就不要虚构调用。
-3. **位图输入**（PNG/JPG 图稿）：不做伪矢量化，登记在 inspection.json 的
+3. **术语表车道**（terms.csv 存在时）：先由脚本判定形态——
+   含别名/正名列（variant/alias/old→canonical/preferred/new）即"替换型"，
+   替换只改 text 文本载荷：最长别名优先、词边界、跨 tspan 匹配、
+   保护科学实体（pH 7.4、37 °C、OD450、PBS、n = 3、剂量单位等）不动、不动 id/属性；
+   en/zh 双语表是参考词汇**不翻译**；单列是"必须原样出现"的核对清单。
+   替换是 case 授权的变更，verify C3 按"文本恰等于源文+授权规则"核对。
+4. **位图输入**（PNG/JPG 图稿）：不做伪矢量化，登记在 inspection.json 的
    raster_figures 并在 result.json 如实说明；需要重绘时走车道 2，无工具则如实 partial。
-4. PNG 预览只从最终 SVG 栅格化（render 自动探测 cairosvg/rsvg/inkscape/magick/chromium）；
-   无渲染器时在 limitations 如实声明，**绝不把别的文件改名冒充 PNG**。
+5. PNG 预览只从最终 SVG 栅格化（render 七级降级链：
+   cairosvg→svglib→rsvg-convert→inkscape→magick→chromium→pil-basic 纯 PIL 兜底）；
+   pil-basic 保几何与拉丁文字（不支持项记 render notes）；全部不可用时在
+   limitations 如实声明，**绝不把别的文件改名冒充 PNG**。
+6. **深底画布**：style.json 或满幅 rect 给出深背景时，文本/背景对比度 <4.5 的
+   标签自动吸附到白/黑（取对比更高者），verify C8 复核。
 
 ## 3. 风格权威与复用协议
 
@@ -57,10 +67,11 @@ terms.csv（术语表）、位图输入。产物 `/app/work/inspection.json` 含
 - 颜色规则：显式 color_map 优先；彩色按 CIE76 ΔE≤12 吸附最近色板色；
   灰阶（低彩度）按亮度吸附灰阶档；`none` 与 `url(#...)` 不动；吸附不了的如实列为 warning。
 - 素材复用：按 assets_map 的**显式绑定**以 `<defs><symbol>+<use>` 插入，内部 id 全部
-  加 `asset-<名>-` 前缀防碰撞；素材内部样式永不重着色；未绑定素材列入 unused_assets
-  如实上报。图上实例数由 verify C5 与映射对账。
-- 术语表（terms.csv）是双语参考词汇，**不是翻译指令**；只有 case 明确要求时才做
-  别名→正名替换（最长匹配优先、词边界、不动 id/属性），否则只登记不改动。
+  加 `asset-<名>-` 前缀防碰撞；素材内部样式永不重着色；绑定带 stage/match_keys 时
+  按节点位置相邻放置（无坐标信息才退回右上角缺省位）；count 支持 per_node/per_figure
+  两种作用域；未绑定素材列入 unused_assets 如实上报。图上实例数由 verify C5 与映射对账。
+- 术语表（terms.csv）：形态判定与替换纪律见 §2 车道 3；核心是不臆断——
+  双语表不翻译、清单不改动、替换只按表执行。
 
 ## 4. 分步命令与修复对照表
 
@@ -75,8 +86,10 @@ terms.csv（术语表）、位图输入。产物 `/app/work/inspection.json` 含
 | 交付 | `python /skills/weekly-skill/scripts/series.py assemble` | out/result.json |
 
 verify 检查项（读回落盘文件，不是内存自证）：C1 合同必填字段可填充；C2 SVG 可解析；
-C3 文本/几何/节点数/viewBox 与源图逐一相等；C4a 字体族全系列唯一（error）、
-C4b 颜色在色板域内、C4c 字号在档位内；C5 素材实例计数；C6 PNG 读回合法；C7 术语表登记。
+C3 文本/几何/节点数/viewBox 与源图一致（术语替换按授权期望核对）；C4a 字体族全系列
+唯一（error）、C4b 颜色在色板域内、C4c 字号在档位内；C5 素材实例计数；C6 PNG 读回
+合法；C7 术语车道落实（replace 模式零替换 = error）；C8 文本/背景对比度 ≥4.5；
+C9 同类对象跨图同色；C10 声明素材全部用上。
 
 | 信号 | 处置 |
 |---|---|
@@ -85,6 +98,9 @@ C4b 颜色在色板域内、C4c 字号在档位内；C5 素材实例计数；C6 
 | C4b/C4c WARN | 有颜色/字号吸附不了：审阅 style_config 的 unmapped 键，补 color_map/档位后重跑 unify→verify（≤2 轮） |
 | C5 FAIL | 素材计数不符：核对 asset_map 的 target_figure 与 count，修正后重跑 unify→verify |
 | C1 FAIL / 退出码 5 | 合同字段填不出：保持 null+unresolved，status=partial 如实交付，不要编造字段值 |
+| C7 FAIL | 替换型术语表未生效：确认 terms.csv 表头含 variant/canonical 类列名后重跑 unify→verify |
+| C8/C9 WARN | 对比度/同色告警：审阅 style_config 的背景与色板，修正后重跑 unify→verify（≤2 轮） |
+| 合同给精确路径 | assemble 已自动物化（如 exports/xx.svg、style_guide.json）；status 词汇按合同 enum 映射，不要手改 |
 | 退出码 2 | 前置产物缺失，按上表顺序补跑 |
 
 修复**最多 2 轮**；仍不通过就带 verification.json 的如实记录交付，不要为通过而关掉检查。
@@ -107,6 +123,6 @@ C4b 颜色在色板域内、C4c 字号在档位内；C5 素材实例计数；C6 
 
 ## 7. 包内资源
 
-- `scripts/series.py`（统一 CLI）、`svgkit.py`（SVG 内核）、`contract.py`（合同/style 方言）、`render_png.py`（渲染降级链）
+- `scripts/series.py`（统一 CLI）、`svgkit.py`（SVG 内核）、`contract.py`（合同/style/terms 方言）、`render_png.py`（渲染七级降级链）、`pil_svg.py`（纯 PIL 栅格化兜底）
 - `resources/STYLE_RULES.md`（统一规则细节）、`resources/PROMPT_LANE.md`（生图车道模板）
 - `resources/example/`（自备合成样例，非官方材料）：`python /skills/weekly-skill/scripts/series.py selftest` 可端到端自检（含篡改拦截演示）

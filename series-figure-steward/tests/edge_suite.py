@@ -400,13 +400,35 @@ def t_type_color_consistency():
     shutil.rmtree(root, ignore_errors=True)
 
 
+def t_stem_target_binding():
+    root = tempfile.mkdtemp(prefix="sfs_e_sb_")
+    case = {"case_id": "edge-stem",
+            "output_contract": {"required": ["figures", "asset_map", "verification", "status"]}}
+    amap = {"bindings": [{"asset": "sample_tube", "target_figure": "series_a",
+                          "role": "sample tube", "count": 1}]}
+    inp, work, out = mkcase(root, case, {
+        "style.json": STYLE,
+        "series_a.svg": FIG_GRAY,
+        "assets_map.json": json.dumps(amap),
+        os.path.join("assets", "sample_tube.svg"): ASSET_TUBE})
+    rcs = [run(c, inp, work, out)[0] for c in ("inspect", "plan", "unify", "verify", "assemble")]
+    verif = json.load(open(os.path.join(out, "verification.json"), encoding="utf-8"))
+    c5 = next(c for c in verif["checks"] if c["id"] == "C5")
+    with open(os.path.join(out, "series_a.svg"), encoding="utf-8") as f:
+        svg = f.read()
+    check("裸词干目标（target=series_a、asset=sample_tube）也能插入",
+          rcs == [0, 0, 0, 0, 0] and c5["pass"] and "asset-sample_tube-root" in svg,
+          {"rcs": rcs, "c5": c5["detail"]})
+    shutil.rmtree(root, ignore_errors=True)
+
+
 def main():
     t_assets(); t_css_cascade(); t_important_warn(); t_gray_snap()
     t_raster_and_terms(); t_contract_dialects(); t_missing_case()
     t_early_partial(); t_tamper_block(); t_tamper_geometry()
     t_run_onecmd(); t_selftest()
     t_terms_replace_protected(); t_dark_bg_contrast(); t_contract_exact_paths()
-    t_pil_render(); t_type_color_consistency()
+    t_pil_render(); t_type_color_consistency(); t_stem_target_binding()
     n_fail = sum(1 for _n, ok, _d in results if not ok)
     print("\n==== edge_suite: {} 项, FAIL {} 项 ====".format(len(results), n_fail))
     return 1 if n_fail else 0

@@ -1,0 +1,56 @@
+{
+  "case_id": "<从 /input/case.json 抄>",
+  "source_note": "<数据来源与变体说明，如 'UCI Iris bezdek 变体' 或 '某论文 Table 2 转录'；含 SQLite 表名>",
+  "question": "<题目要求回答的研究问题原文>",
+  "inputs": [
+    {"path": "/input/<数据文件>", "kind": "csv", "name": "data1"},
+    {"path": "/input/<数据库文件>", "kind": "sqlite", "table": "<表名>", "name": "data2"}
+  ],
+  "columns": {
+    "<数值列名>": {"role": "numeric", "unit": "<单位，如 cm/MPa>", "valid_range": [0, 100]},
+    "<分组列名>": {"role": "group"},
+    "<分类列名>": {"role": "categorical"}
+  },
+  "sentinels": ["<题目/字典声明的额外哨兵值>"],
+  "duplicate_policy": "drop_exact",
+  "alpha": 0.05,
+  "analyses": [
+    {"id": "desc1", "type": "describe", "dataset": "data1",
+     "columns": ["<数值列1>", "<数值列2>"], "by": "<分组列，可省略>"},
+    {"id": "cmp1", "type": "compare", "dataset": "data1",
+     "response": "<响应变量>", "group": "<分组变量>", "posthoc": true},
+    {"id": "cmp2", "type": "compare", "dataset": "data1", "paired": true,
+     "response": "<处理后数值列>", "response2": "<处理前数值列>"},
+    {"id": "corr1", "type": "correlation", "dataset": "data1",
+     "x": "<数值列1>", "y": "<数值列2>"},
+    {"id": "assoc1", "type": "association", "dataset": "data1",
+     "x": "<分类列1>", "y": "<分类列2>"}
+  ],
+  "figures": [
+    {"dataset": "data1",
+     "title": "<图1标题>",
+     "purpose": "auto | compare | distribution | correlation | trend | composition",
+     "chart": "auto | boxplot | bar | scatter | line | histogram | heatmap",
+     "x": "<x 列名；distribution 可省略>",
+     "y": "<y 列名（连续响应）>",
+     "group": "<可选：散点/折线的第二分组列>",
+     "wide_columns": ["<宽表比较时的多数值列，替代 x/y>"],
+     "columns": ["<heatmap 专用：参与相关矩阵的列，缺省全部数值列>"],
+     "error_bar": "se | sd | ci95",
+     "significance": "auto | none | always",
+     "regression": true,
+     "x_scale": "linear | log",
+     "y_scale": "linear | log",
+     "journal": "generic | nature | science | acs",
+     "width": "single | double",
+     "height_mm": null,
+     "col_labels": {"<热图长列名>": "<显示别名>"},
+     "caption_extra": "<可选：写入图注的补充说明>"}
+  ],
+  "_说明": [
+    "只画一张图时 figures 列表也可换成单个 \"figure\" 对象，二者等价。",
+    "analyses 段与 figures 段可只给其一，编排器会跳过对应阶段并在 manifest 留痕。",
+    "列名以 inspect_input.py / field_mapping.json 侦察到的实际列名为准（已 strip），不要凭题目文本猜。",
+    "plan.json 保存为 UTF-8 无 BOM；带 BOM 时编排器会自动规范化并留痕，但请直接写无 BOM。"
+  ]
+}

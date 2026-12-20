@@ -177,7 +177,7 @@ def normalize_style_ir(style_json, observed_stats=None):
     """
     ir = {"palette": [], "grays": [], "color_map": {}, "font_family": None,
           "font_sizes": [], "stroke_widths": [], "background": None,
-          "type_colors": {}, "font_levels": {},
+          "type_colors": {}, "type_colors_loose": {}, "font_levels": {},
           "snap": {"delta_e": 12.0, "font_size_tol": 0.6, "width_tol": 0.4},
           "unmapped": {}}
     coverage = {}
@@ -194,12 +194,17 @@ def normalize_style_ir(style_json, observed_stats=None):
                         if isinstance(v.get(bk), str) and ir["background"] is None:
                             ir["background"] = v[bk]
                             coverage["{}.{}".format(h, bk)] = "mapped→background"
-                    for tk in TYPECOLOR_HINTS + ("roles",):
+                    for tk in TYPECOLOR_HINTS:
                         if isinstance(v.get(tk), dict):
                             for kk, vv in v[tk].items():
                                 if isinstance(vv, str):
                                     ir["type_colors"][kk] = vv
                             coverage["{}.{}".format(h, tk)] = "mapped→type_colors"
+                    if isinstance(v.get("roles"), dict):
+                        for kk, vv in v["roles"].items():
+                            if isinstance(vv, str):
+                                ir["type_colors_loose"][kk] = vv
+                        coverage["{}.roles".format(h)] = "mapped→type_colors_loose"
                 _flatten_colors(v, ir[target])
                 used_keys.add(h)
                 coverage[h] = coverage.get(h, "mapped→{}".format(target))
@@ -215,11 +220,11 @@ def normalize_style_ir(style_json, observed_stats=None):
             for k, v in sj[h].items():
                 if not isinstance(v, str):
                     continue
-                # 全 HEX 键=旧色→新色映射；非 HEX 键=对象类型色
+                # 全 HEX 键=旧色→新色映射；非 HEX 键=宽松类型色（不驱动强制应用）
                 if _is_hex_key(k):
                     ir["color_map"][k] = v
                 else:
-                    ir["type_colors"][k] = v
+                    ir["type_colors_loose"][k] = v
             used_keys.add(h)
             coverage[h] = "mapped→color_map/type_colors"
     for h in BG_HINTS:

@@ -198,13 +198,22 @@ def cmd_inspect(a):
             entry["error"] = str(e)
         figures.append(entry)
 
+    terms_info = None
+    if terms_path:
+        terms_info = contract.read_terms(terms_path)
+        terms_info["path"] = terms_path
+
     insp = {
         "case_path": case_path, "case_id": case_id,
         "task_md": task_md,
         "style_path": style_path,
         "assets_map_path": assets_map_path,
         "terms_path": terms_path,
+        "terms_info": terms_info,
+        "preserve_list": case.get("preserve") if isinstance(case, dict) else None,
         "contract_fields": [n for n, _s in contract.parse_contract_fields(
+            contract.find_contract(case))],
+        "contract_field_specs": [[n, s] for n, s in contract.parse_contract_fields(
             contract.find_contract(case))],
         "figure_svgs": figures,
         "asset_svgs": [{"path": p, "name": os.path.basename(p),
@@ -316,6 +325,68 @@ def cmd_plan(a):
     return 0
 
 
+# ---------------------------------------------------------------- unify 辅助
+
+def _contrast_fix(doc, bg_rgb, flog, min_ratio=4.5):
+    """深底画布：把对比不足的文本填充吸附到白/黑（取对比更高者）。返回修正数。"""
+    pmap = doc._parent_map()
+    n = 0
+    for e in doc.all_elements():
+        if not isinstance(e.tag, str) or doc._inside_asset(e) or doc._inside_defs(e):
+            continue
+        t = e.tag.split("}")[-1]
+        if t not in ("text", "tspan"):
+            continue
+        st = doc.computed_style(e, pmap)
+        cur = svgkit.parse_color(st.get("fill"))
+        if cur is None:
+            continue
+        if svgkit.contrast_ratio(cur, bg_rgb) >= min_ratio:
+            continue
+        white_r = svgkit.contrast_ratio((255, 255, 255), bg_rgb)
+        black_r = svgkit.contrast_ratio((17, 17, 17), bg_rgb)
+        new = "#ffffff" if white_r >= black_r else "#111111"
+        inline = svgkit.parse_inline_style(e.get("style"))
+        inline.pop("fill", None)
+        inline["fill"] = new
+        e.set("style", svgkit.dump_inline_style(inline))
+        if e.get("fill") is not None:
+            e.set("fill", new)
+        flog.append({"kind": "contrast_fix", "from": svgkit.to_hex(cur), "to": new})
+        n += 1
+    return n
+
+
+def _resolve_stage_placement(doc, binding, placement, idx):
+    """素材的 stage/match_keys 感知放置：匹配节点位置相邻放置；否则保持默认右上角。
+
+    idx>0 的多实例在节点右侧依次排开；无坐标信息时不改 placement（用缺省）。
+    """
+    keys = []
+    for k in ("stage", "match_keys", "match", "role", "node", "target_node", "object"):
+        v = binding.get(k)
+        if isinstance(v, str) and v.strip():
+            keys.append(v.strip())
+        elif isinstance(v, list):
+            keys.extend(str(x).strip() for x in v if str(x).strip())
+    if placement.get("x") is not None or not keys:
+        if idx > 0 and placement.get("x") is not None:
+            placement["x"] = float(placement["x"]) + idx * float(placement.get("width", 60)) * 1.2
+        return
+    pos = svgkit.find_node_positions(doc, keys)
+    hit = next((pos[k] for k in keys if k in pos), None)
+    if not hit:
+        return
+    x, y, w, h = hit
+    aw = float(placement.get("width", max(24.0, w * 0.6)))
+    ah = float(placement.get("height", aw))
+    placement["x"] = x + w + aw * 0.25 + idx * aw * 1.2
+    placement["y"] = y + (h - ah) / 2
+    placement["width"] = aw
+    placement["height"] = ah
+    placement["anchor"] = "node:" + (next((k for k in keys if k in pos), ""))
+
+
 # ---------------------------------------------------------------- unify
 
 def cmd_unify(a):
@@ -335,6 +406,10 @@ def cmd_unify(a):
         if b.get("target_figure") and b.get("asset_path"):
             targets.setdefault(os.path.basename(str(b["target_figure"])), []).append(b)
 
+    terms_info = insp.get("terms_info") or {}
+    terms_rules = terms_info.get("rules") if terms_info.get("mode") == "replace" else []
+    terms_protected = terms_info.get("protected") or []
+
     for fplan in plan.get("figures", []):
         if fplan.get("action") != "unify":
             if fplan.get("error"):
@@ -345,26 +420,47 @@ def cmd_unify(a):
             doc = svgkit.SvgDoc(path=src)
             before = svgkit.fingerprint_report(doc)
             flog = []
+            # 1) 术语替换车道（case 要求时；授权变更，先于样式统一）
+            if terms_rules:
+                n_rep = svgkit.apply_term_replacements(doc, terms_rules,
+                                                       terms_protected, flog)
+                flog.append({"kind": "summary", "term_replacements": n_rep})
+            # 2) 样式统一
             doc.unify(ir, flog)
+            # 3) 深底对比度修正：文本与背景对比 < 4.5 时吸附到白/黑
+            bg_hex, bg_rgb, bg_src = svgkit.detect_background(doc, ir)
+            if bg_src != "default_white" and svgkit.luminance(bg_rgb) < 140:
+                n_fix = _contrast_fix(doc, bg_rgb, flog)
+                flog.append({"kind": "summary", "contrast_fixes": n_fix,
+                             "background": bg_hex, "background_source": bg_src})
+            # 4) 素材插入（stage 感知放置）
             for b in targets.get(name, []):
                 for i in range(max(1, int(b.get("count", 1)))):
                     plc = dict(b.get("placement") or {})
-                    if i > 0:
-                        plc["x"] = float(plc.get("x", 0)) + i * float(plc.get("width", 60)) * 1.2
+                    _resolve_stage_placement(doc, b, plc, i)
                     doc.insert_asset(b["asset_path"],
                                      os.path.splitext(os.path.basename(b["asset"]))[0],
                                      plc, flog)
             after = svgkit.fingerprint_report(doc)
             diffs = svgkit.compare_fingerprints(before, after)
+            if terms_rules:
+                # 授权变更：文本差异应恰好等于术语替换结果
+                expected = svgkit.expected_texts_after(before["texts"], terms_rules)
+                diffs = [d for d in diffs if d["kind"] != "text_changed"]
+                if expected != after["texts"]:
+                    diffs.append({"kind": "text_changed_unauthorized",
+                                  "note": "替换后文本与授权期望不一致"})
             dst = os.path.join(a.out, name)
             doc.write(dst)
             out_figures.append(dst)
             change_log.append({"figure": name, "source": src, "output": dst,
-                               "changes": flog, "content_diffs": diffs})
+                               "background": bg_hex, "changes": flog,
+                               "content_diffs": diffs})
         except Exception as e:
             errors.append({"figure": name, "error": str(e),
                            "trace": traceback.format_exc()[-800:]})
-    _write_json(a.work, "change_log.json", {"entries": change_log, "errors": errors})
+    _write_json(a.work, "change_log.json", {"entries": change_log, "errors": errors,
+                                            "terms_rules": terms_rules})
     print(json.dumps({"ok": not errors, "figures_out": len(out_figures),
                       "errors": errors}, ensure_ascii=False))
     return 3 if errors else 0
@@ -442,7 +538,9 @@ def cmd_verify(a):
     add("C2", "交付 SVG 存在且可解析", produced and not parse_bad, "error",
         {"produced": len(produced), "bad": parse_bad})
 
-    # C3 内容保留：指纹对比（源 vs 交付，读回）
+    # C3 内容保留：指纹对比（源 vs 交付，读回）；术语替换车道下按授权期望核对
+    terms_info = insp.get("terms_info") or {}
+    terms_rules = terms_info.get("rules") if terms_info.get("mode") == "replace" else []
     diffs_all = []
     for f in insp.get("figure_svgs", []):
         if not f.get("parse_ok"):
@@ -453,9 +551,18 @@ def cmd_verify(a):
         before = svgkit.fingerprint_report(svgkit.SvgDoc(path=f["path"]))
         after = svgkit.fingerprint_report(svgkit.SvgDoc(path=out_p))
         d = svgkit.compare_fingerprints(before, after)
+        if terms_rules:
+            d = [x for x in d if x["kind"] != "text_changed"]
+            expected = svgkit.expected_texts_after(before["texts"], terms_rules)
+            if expected != after["texts"]:
+                d.append({"kind": "text_changed_unauthorized",
+                          "before_n": len(before["texts"]), "after_n": len(after["texts"])})
         if d:
             diffs_all.append({"figure": f["name"], "diffs": d})
-    add("C3", "文本/几何/节点数/viewBox 完整保留", not diffs_all, "error", diffs_all)
+    c3_name = "文本/几何/节点数/viewBox 完整保留"
+    if terms_rules:
+        c3_name += "（术语替换仅授权 {} 条规则生效）".format(len(terms_rules))
+    add("C3", c3_name, not diffs_all, "error", diffs_all)
 
     # C4 跨图风格一致：统一后各图 font-family 主族唯一、颜色都在配置域内
     style_config = _read_json(plan["style_config"])
@@ -533,18 +640,84 @@ def cmd_verify(a):
         {"rendered": [r for r in render_rep.get("results", []) if r.get("png")],
          "bad": png_bad, "renderer_available": any_renderer})
 
-    # C7 术语表（只报告出现情况，不做翻译）
-    terms_detail = None
-    if insp.get("terms_path"):
-        try:
-            with open(insp["terms_path"], "rb") as f:
-                terms_text = f.read().decode("utf-8-sig", errors="replace")
-            terms_detail = {"path": insp["terms_path"],
-                            "rows": max(0, len(terms_text.splitlines()) - 1)}
-        except Exception as e:
-            terms_detail = {"path": insp.get("terms_path"), "error": str(e)}
-    add("C7", "术语表已登记（双语词汇不翻译）", terms_detail is None or "error" not in (terms_detail or {}),
-        "warning", terms_detail)
+    # C7 术语表车道：replace 模式核对替换计数与保护词；glossary/checklist 只登记
+    c7_detail = {"path": insp.get("terms_path"),
+                 "mode": terms_info.get("mode"), "rules": len(terms_info.get("rules") or [])}
+    c7_ok, c7_sev = True, "warning"
+    if insp.get("terms_path") and terms_info.get("mode") == "replace":
+        clog = _try_load(a, "change_log.json") or {}
+        rep_counts = {}
+        for e in clog.get("entries", []):
+            for ch in e.get("changes", []):
+                if ch.get("kind") == "term_replace":
+                    rep_counts[e["figure"]] = rep_counts.get(e["figure"], 0) + ch.get("count", 0)
+        c7_detail["replacements_by_figure"] = rep_counts
+        c7_detail["protected_patterns"] = len(svgkit.PROTECTED_PATTERNS)
+        if not rep_counts:
+            c7_ok, c7_sev = False, "error"
+            c7_detail["error"] = "case 要求术语替换（replace 模式）但未发生任何替换"
+    add("C7", "术语表车道落实（模式: {}）".format(terms_info.get("mode") or "无"), c7_ok, c7_sev,
+        c7_detail)
+
+    # C8 深底对比度：交付图文本与背景对比 ≥ 4.5（不足记 warning）
+    low_contrast = []
+    for p in produced:
+        doc = svgkit.SvgDoc(path=p)
+        _bg_hex, bg_rgb, _bs = svgkit.detect_background(doc, ir)
+        pmap = doc._parent_map()
+        for e in doc.all_elements():
+            if not isinstance(e.tag, str) or doc._inside_asset(e) or doc._inside_defs(e):
+                continue
+            if e.tag.split("}")[-1] not in ("text", "tspan"):
+                continue
+            st = doc.computed_style(e, pmap)
+            rgb = svgkit.parse_color(st.get("fill"))
+            if rgb is None:
+                continue
+            r = svgkit.contrast_ratio(rgb, bg_rgb)
+            if r < 4.5:
+                low_contrast.append({"figure": os.path.basename(p),
+                                     "text": ("".join(e.itertext()))[:30],
+                                     "ratio": round(r, 2)})
+    add("C8", "文本/背景对比度 ≥ 4.5", not low_contrast, "warning",
+        {"violations": low_contrast[:20], "count": len(low_contrast)})
+
+    # C9 同类对象跨图同色（data-object-type / class 主类 → fill 一致）
+    type_fill = {}
+    type_bad = []
+    for p in produced:
+        doc = svgkit.SvgDoc(path=p)
+        pmap = doc._parent_map()
+        for e in doc.all_elements():
+            if not isinstance(e.tag, str) or doc._inside_asset(e) or doc._inside_defs(e):
+                continue
+            key = e.get("data-object-type")
+            if not key:
+                cls = [c for c in (e.get("class") or "").split()
+                       if not c.startswith("node") or c.startswith("node-")]
+                key = next((c for c in cls if c not in ("node", "link", "label")), None)
+            if not key:
+                continue
+            st = doc.computed_style(e, pmap)
+            rgb = svgkit.parse_color(st.get("fill"))
+            if rgb is None:
+                continue
+            hx = svgkit.to_hex(rgb)
+            if key in type_fill and type_fill[key] != hx:
+                type_bad.append({"type": key, "first": type_fill[key], "now": hx,
+                                 "figure": os.path.basename(p)})
+            type_fill.setdefault(key, hx)
+    add("C9", "同类对象跨图同色", not type_bad, "warning",
+        {"conflicts": type_bad[:20], "types_seen": len(type_fill)})
+
+    # C10 素材使用：声明绑定全部落实；有素材文件但无绑定 → warning
+    unused_declared = [b["asset"] for b in amap.get("bindings", [])
+                       if not any(d["asset"] == b["asset"] and d.get("ok")
+                                  for d in asset_detail)]
+    unused_files = [u["asset"] for u in amap.get("unused_assets", [])]
+    add("C10", "声明素材全部用上、无遗漏登记",
+        not unused_declared, "warning",
+        {"unused_declared": unused_declared, "unbound_asset_files": unused_files})
 
     # 风格漂移前后对比（增益证据）
     drift = {"before": {"figures": []}, "after": {"figures": []}}
@@ -666,6 +839,22 @@ def cmd_assemble(a):
                   if os.path.isfile(os.path.join(a.out, "asset_map.json")) else None,
                   verification_path=vp if os.path.isfile(vp) else None,
                   limits=limits)
+    # 合同精确路径物化（如 exports/series_a_unified.svg、style_guide.json）
+    fields = []
+    try:
+        case = _read_json(insp["case_path"])
+        fields = contract.parse_contract_fields(contract.find_contract(case))
+    except Exception:
+        pass
+    placed = contract.materialize_contract_paths(fields, ctx)
+    if placed:
+        ctx = _mk_ctx(a, insp, status=status, notes=ctx["notes"],
+                      figures=figures, style_config_path=ctx["style_config_path"],
+                      asset_map_path=ctx["asset_map_path"],
+                      verification_path=ctx["verification_path"], limits=limits)
+        ctx["contract_path_materialized"] = placed
+    # status 词汇按合同 enum 映射
+    ctx["status"] = contract.map_status(status, fields)
     result = _do_assemble(a, insp, ctx)
     print(json.dumps({"ok": True, "status": result.get("status"),
                       "unresolved": result.get("unresolved_required_fields", [])},

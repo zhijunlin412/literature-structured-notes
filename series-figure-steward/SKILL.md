@@ -71,9 +71,11 @@ terms.csv（术语表）、位图输入。产物 `/app/work/inspection.json` 含
 - 颜色规则：显式 color_map 优先；彩色按 CIE76 ΔE≤12 吸附最近色板色；
   灰阶（低彩度）按亮度吸附灰阶档；`none` 与 `url(#...)` 不动；吸附不了的如实列为 warning。
 - 素材复用：按 assets_map 的**显式绑定**以 `<defs><symbol>+<use>` 插入，内部 id 全部
-  加 `asset-<名>-` 前缀防碰撞；素材内部样式永不重着色；绑定带 stage/match_keys 时
-  按节点位置相邻放置（无坐标信息才退回右上角缺省位）；count 支持 per_node/per_figure
-  两种作用域；未绑定素材列入 unused_assets 如实上报。图上实例数由 verify C5 与映射对账。
+  加 `asset-<名>-` 前缀防碰撞；素材内部样式永不重着色；放置坐标一律钳制在画布内；
+  绑定显式给了 placement 坐标按坐标放，否则放右上角缺省位——**不做自动节点相邻放置**
+  （无精确坐标依据的相邻放置会压连线与标签，实测扣分）；绑定带 placement_policy:"node"
+  时才按 stage/match_keys 定位相邻放置；count 支持 per_node/per_figure 两种作用域；
+  未绑定素材列入 unused_assets 如实上报。图上实例数由 verify C5 与映射对账。
 - 术语表（terms.csv）：形态判定与替换纪律见 §2 车道 3；核心是不臆断——
   双语表不翻译、清单不改动、替换只按表执行。
 

@@ -34,6 +34,10 @@
       "pass": true
     },
     {
+      "item": "反事实最大 naive 偏差 0 出现在报告",
+      "pass": true
+    },
+    {
       "item": "报告无 Python None 字面残留",
       "pass": true
     },
@@ -43,5 +47,5 @@
     }
   ],
   "note": "核对报告正文的关键数字逐一来自源 JSON（同源回填验证）",
-  "elapsed_s": 0.01
+  "elapsed_s": 0.008
 }

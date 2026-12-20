@@ -158,6 +158,60 @@ def sec_ingest(fm):
     return lines
 
 
+def sec_counterfactual(cf):
+    """反事实对照节：naive/未去重/主口径三列并排（运行内嵌增益证据）。"""
+    if not cf:
+        return []
+    lines = ["### 反事实对照：不审计直接统计的偏差（本阶段现场计算）", ""]
+    defs = cf.get("definitions") or {}
+    lines += [f"三种口径并排：**naive**（{defs.get('naive', '裸读')}）；"
+              f"**未去重**（{defs.get('keep', '仅置空保留重复')}）；"
+              f"**主口径**（{defs.get('audited', '本报告正式数字')}）。"
+              f"naive 列模拟未做审计直接统计的常见结果，偏差即审计的量化价值。", ""]
+    for rec in cf.get("analyses") or []:
+        if not rec.get("audited") or rec.get("naive") is None:
+            if rec.get("notes"):
+                lines.append(f"- `{rec.get('target') or rec.get('id')}`："
+                             + "；".join(rec["notes"]))
+                lines.append("")
+            continue
+        lines += [f"**{rec.get('target')}**（{rec.get('dataset')}，{rec.get('type')}）：", ""]
+        if rec["type"] == "correlation":
+            n_, k_, a_ = rec["naive"], rec["keep"], rec["audited"]
+            lines += [md_table(
+                ["口径", "Pearson r", "n"],
+                [["naive", fnum(n_.get("pearson_r")) if n_.get("pearson_r") is not None else "—",
+                  n_.get("n", "—")],
+                 ["未去重", fnum(k_.get("pearson_r")) if k_.get("pearson_r") is not None else "—",
+                  k_.get("n", "—")],
+                 ["主口径", fnum(a_.get("pearson_r")), a_.get("n", "—")]]), ""]
+        else:
+            keys = sorted(rec["audited"].keys())
+            rows = []
+            for g in keys:
+                n_, k_, a_ = rec["naive"].get(g) or {}, rec["keep"].get(g) or {}, \
+                    rec["audited"].get(g) or {}
+                dn = (abs(n_["mean"] - a_["mean"])
+                      if n_.get("mean") is not None and a_.get("mean") is not None else None)
+                dk = (abs(k_["mean"] - a_["mean"])
+                      if k_.get("mean") is not None and a_.get("mean") is not None else None)
+                rows.append([g,
+                             (fnum(n_["mean"]) + f"（n={n_.get('n')}）") if n_.get("mean") is not None else "—",
+                             (fnum(k_["mean"]) + f"（n={k_.get('n')}）") if k_.get("mean") is not None else "—",
+                             (fnum(a_["mean"]) + f"（n={a_.get('n')}）") if a_.get("mean") is not None else "—",
+                             fnum(dn) if dn is not None else "—",
+                             fnum(dk) if dk is not None else "—"])
+            label = "组" if rec["type"] == "compare" else "列"
+            lines += [md_table([label, "naive 均值", "未去重均值", "主口径均值",
+                                "naive 偏差", "未去重偏差"], rows), ""]
+    s = cf.get("summary") or {}
+    if s.get("worst_abs_dev_naive") is not None:
+        lines += [f"本案例最大偏差：naive 口径 {fnum(s['worst_abs_dev_naive'])}，"
+                  f"未去重口径 {fnum(s.get('worst_abs_dev_keep')) if s.get('worst_abs_dev_keep') is not None else '—'}"
+                  f"（均相对主口径）。", ""]
+    return lines
+
+
 def sec_cleaning(plan, audits):
     lines = ["## 3. 清洗规则与影响", ""]
     cols = plan.get("columns") or {}
@@ -456,6 +510,7 @@ def main():
     ap.add_argument("--analysis-dir", action="append", default=[])
     ap.add_argument("--figure-dir", action="append", default=[])
     ap.add_argument("--ingest-dir")
+    ap.add_argument("--counterfactual-dir")
     ap.add_argument("--title")
     args = ap.parse_args()
 
@@ -481,6 +536,8 @@ def main():
     for d in args.figure_dir:
         manifests.append(load_json(os.path.join(d, "run_manifest.json")))
     fm = load_json(os.path.join(args.ingest_dir, "field_mapping.json")) if args.ingest_dir else None
+    cf = load_json(os.path.join(args.counterfactual_dir, "counterfactual.json")) \
+        if args.counterfactual_dir else None
 
     title = args.title or plan.get("question") or plan.get("case_id") or "科研数据分析报告"
     lines = [f"# {title}", "",
@@ -491,6 +548,7 @@ def main():
     lines += sec_inputs(plan, audits)
     lines += sec_ingest(fm)
     lines += sec_cleaning(plan, audits)
+    lines += sec_counterfactual(cf)
     lines += sec_descriptive(descs)
     lines += sec_inference(infs)
     lines += sec_figures(args.figure_dir)
@@ -544,6 +602,10 @@ def main():
     for d in args.figure_dir:
         checks.append({"item": f"图件 {os.path.join(d, 'figure.svg')} 存在",
                        "pass": os.path.isfile(os.path.join(d, "figure.svg"))})
+    if cf and (cf.get("summary") or {}).get("worst_abs_dev_naive") is not None:
+        w = fnum(cf["summary"]["worst_abs_dev_naive"])
+        checks.append({"item": f"反事实最大 naive 偏差 {w} 出现在报告",
+                       "pass": w in report})
     checks.append({"item": "报告无 Python None 字面残留", "pass": " None " not in report})
     checks.append({"item": "报告无未填充模板占位", "pass": "{}" not in report})
     overall = "PASS" if all(c["pass"] for c in checks) else "FAIL"

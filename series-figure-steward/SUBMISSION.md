@@ -27,14 +27,22 @@
   吸附档位；统一值双写属性与 inline（`!important` 只告警不硬压）；素材以
   `<defs><symbol>+<use>` 插入并做 id 前缀隔离；文本/几何/节点数指纹。
 - `scripts/contract.py`：case_id 多别名、output_contract 方言（list/fields/required/
-  properties/dict-spec）归一、style.json 方言归一为风格 IR（每个键的 mapped/UNMAPPED
-  记入账）；result.json 组装——填不出的必填字段置 null 并列入
+  properties/dict-spec/精确路径型）归一、style.json 方言归一为风格 IR（嵌套与扁平、
+  背景色、字号层级、color_map 与对象类型色消歧、每个键的 mapped/UNMAPPED 入账）、
+  terms.csv 三形态判定（替换型/双语词汇/核对清单）、status 词汇按合同 enum 映射、
+  合同精确路径自动物化；result.json 组装——填不出的必填字段置 null 并列入
   unresolved_required_fields，状态自动降 partial。
-- `scripts/render_png.py`：cairosvg→rsvg-convert→inkscape→magick→chromium 降级链，
-  无渲染器如实记录，不冒充。
+- `scripts/render_png.py` + `scripts/pil_svg.py`：cairosvg→svglib→rsvg-convert→
+  inkscape→magick→chromium→pil-basic（纯 PIL 子集栅格化）七级降级链；
+  pil-basic 保几何与拉丁文字、不支持项记 notes；无渲染器如实记录，不冒充。
+- 三个案例车道内置在流水线：术语替换车道（替换型 terms.csv：最长优先、词边界、
+  跨 tspan、保护 pH/温度/OD/剂量等科学实体、不动 id；verify C3 按"源文+授权规则"
+  期望核对）；深底对比度车道（style.json 或满幅 rect 深背景时文本自动吸附白/黑，
+  WCAG 对比度 ≥4.5，verify C8 复核）；素材 stage 感知放置（绑定带 match_keys 时
+  按节点位置相邻放置，count 分 per_node/per_figure 作用域）。
 - `resources/STYLE_RULES.md`：统一规则全文（白名单属性、阈值、素材放置）。
 - `resources/PROMPT_LANE.md`：生图模型车道的启用前提与 prompt 模板（默认不启用）。
-- `resources/example/` + `tests/edge_suite.py`：自备合成样例与 12 项边界套件。
+- `resources/example/` + `tests/edge_suite.py`：自备合成样例与 17 项边界套件。
 
 主要判断规则：SVG 确定性编辑优先于生图模型；显式 color_map 优先于吸附；
 显式素材绑定优先于推测；状态由核验派生（errors>0 不许 success）。
@@ -50,14 +58,19 @@
    `run` 一键完成后，fig2 的 Helvetica→Arial、#1f78b5→#1f77b4（ΔE 吸附）、
    字号 12.3/13.8→档位 12/14、线宽 1.6→1.5，文本逐字保留；verify 结论 success，
    result.json 全部必填字段填满。
-2. 边界套件 12/12 PASS（tests/edge_suite.py 实跑）：素材插入×2 且 id 前缀隔离与
+2. 边界套件 17/17 PASS（tests/edge_suite.py 实跑）：素材插入×2 且 id 前缀隔离与
    C5 计数对账；`<style>` 级联统一；`!important` 告警；灰阶亮度吸附；位图与术语表
-   如实登记；三种合同方言填满；缺 case.json 退出码 2；plan 后即存在保底 result.json；
-   篡改文本→verify 退出码 4；篡改几何→退出码 4；一键 run 完成。
+   登记；合同方言三种 + 精确路径物化与 status 枚举映射；缺 case.json 退出码 2；
+   plan 后即存在保底 result.json；篡改文本/几何→verify 退出码 4；一键 run；
+   术语替换+保护词（Leucocyte→leukocyte 且 PBS buffer 不动，跨 tspan 别名
+   "样品预处理"→"样本前处理"按语义层核对）；深底 #1E3A5F 文本自动调白（C8 通过）；
+   PIL 兜底渲染产出合法 PNG；同类对象跨图同色（C9 通过）。
 3. 自检（series.py selftest）：流水线全绿后注入文本篡改，verify 必须拦截——已拦截，
    证明检查不是恒真。
 
 仍会失败或有限制的情况（如实声明）：带组合选择器的复杂 CSS 不参与统一；
 生图模型车道未经真实工具验证（本包开发环境无此工具，按 PROMPT_LANE.md 的前提启用）；
-素材与文字的自动避让未实现（需 placement 显式坐标）；无渲染器时 PNG 预览缺失
-（SVG 仍为有效交付）；位图图稿不做内容级统一。
+素材与文字的自动避让未实现（无坐标信息时退回右上角缺省位）；
+pil-basic 兜底渲染不支持渐变（退化为纯色）、旋转文字与 CJK 字体（缺字形时记 notes），
+其 PNG 供预览核对用，SVG 始终是权威交付；位图图稿不做内容级统一；
+术语替换依赖表头可判定（无法判定形态时按词汇表只登记，不臆改）。

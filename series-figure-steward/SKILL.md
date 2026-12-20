@@ -60,8 +60,12 @@ terms.csv（术语表）、位图输入。产物 `/app/work/inspection.json` 含
 ## 3. 风格权威与复用协议
 
 - `plan` 把 style.json 归一为 `/app/output/style_config.json`（色板角色、字体族、
-  字号档位、线宽档位、显式 color_map）。style.json 里每个键的 mapped/UNMAPPED
-  记入 `style_json_coverage`；UNMAPPED 键由你审阅后决定是否补进 color_map。
+  字号档位、线宽档位、背景色、对象类型色、显式 color_map）。style.json 里每个键的
+  mapped/UNMAPPED 记入 `style_json_coverage`；task.md 文字里明示的色值/字体/背景
+  由脚本确定性并入（优先级：style.json 显式 > task.md 明示 > 观测统计）；
+  UNMAPPED 键由你审阅后决定是否补进 color_map。**你也要亲自读一遍 task.md**，
+  确认没有脚本提取不到的样式要求（如画法、圆角、排版方向），必要时在
+  style_config.json 增补 color_map 后重跑 unify→verify。
 - **style_config.json 是系列唯一风格权威。** 新增/替换图稿：把新 SVG 放进输入后
   重跑 `inspect→plan→unify→verify→assemble`，同一配置自动继承，不要另立样式。
 - 颜色规则：显式 color_map 优先；彩色按 CIE76 ΔE≤12 吸附最近色板色；

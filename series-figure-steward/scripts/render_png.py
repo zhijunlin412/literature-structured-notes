@@ -11,7 +11,8 @@ import shutil
 import subprocess
 import sys
 
-RENDERERS = ("cairosvg", "rsvg-convert", "inkscape", "magick", "chromium")
+RENDERERS = ("cairosvg", "svglib", "rsvg-convert", "inkscape", "magick", "chromium",
+             "pil-basic")
 
 
 def probe_renderers():
@@ -21,6 +22,12 @@ def probe_renderers():
         avail["cairosvg"] = True
     except Exception:
         avail["cairosvg"] = False
+    try:
+        import svglib  # noqa: F401
+        import reportlab  # noqa: F401
+        avail["svglib"] = True
+    except Exception:
+        avail["svglib"] = False
     avail["rsvg-convert"] = shutil.which("rsvg-convert") is not None
     avail["inkscape"] = shutil.which("inkscape") is not None
     avail["magick"] = (shutil.which("magick") is not None) or (shutil.which("convert") is not None)
@@ -30,6 +37,11 @@ def probe_renderers():
             chrom = name
             break
     avail["chromium"] = chrom
+    try:
+        import PIL  # noqa: F401
+        avail["pil-basic"] = True
+    except Exception:
+        avail["pil-basic"] = False
     return avail
 
 
@@ -43,6 +55,17 @@ def render(svg_path, png_path, scale=2.0, background="white", timeout=120):
                              scale=scale, background_color=background)
             if _nonempty(png_path):
                 return "cairosvg"
+        except Exception:
+            pass
+    if avail.get("svglib"):
+        try:
+            from svglib.svglib import svg2rlg
+            from reportlab.graphics import renderPM
+            drawing = svg2rlg(svg_path)
+            renderPM.drawToFile(drawing, png_path, fmt="PNG",
+                                dpi=int(72 * scale), bg=0xFFFFFF)
+            if _nonempty(png_path):
+                return "svglib"
         except Exception:
             pass
     if avail.get("rsvg-convert"):
@@ -85,6 +108,15 @@ def render(svg_path, png_path, scale=2.0, background="white", timeout=120):
                            check=True, timeout=timeout, capture_output=True)
             if _nonempty(png_path):
                 return "chromium"
+        except Exception:
+            pass
+    if avail.get("pil-basic"):
+        try:
+            import pil_svg
+            ok, notes = pil_svg.render_with_pil(svg_path, png_path, scale=scale,
+                                                background=background)
+            if ok and _nonempty(png_path):
+                return "pil-basic"
         except Exception:
             pass
     return None

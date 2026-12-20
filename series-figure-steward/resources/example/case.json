@@ -1,0 +1,9 @@
+{
+  "case_id": "example-0001",
+  "title": "示例案例：两张细胞实验示意图的风格统一（自备合成样例，非官方测试材料）",
+  "figures": ["fig1.svg", "fig2.svg"],
+  "style": "style.json",
+  "output_contract": {
+    "required": ["figures", "style_config", "asset_map", "verification", "status", "notes"]
+  }
+}

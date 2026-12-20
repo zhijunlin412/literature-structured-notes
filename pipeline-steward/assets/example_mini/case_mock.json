@@ -1,0 +1,7 @@
+{
+  "case_id": "example-mini",
+  "output_contract": {
+    "answer": "示例契约字段：对研究问题的回答",
+    "uncertainty": "示例契约字段：不确定性说明"
+  }
+}

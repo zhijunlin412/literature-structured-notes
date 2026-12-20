@@ -1,0 +1,61 @@
+{
+  "tool": "pipeline-steward pipeline_run.py",
+  "version": "1.0.0",
+  "ts_utc": "2026-12-20T03:42:44Z",
+  "plan_path": "D:\\Users\\波尔\\files\\sessions\\prod\\5ec5f139-5a04-4be0-b838-237a21c08150\\bohrium\\pipeline-steward\\assets\\example_mini\\plan.json",
+  "plan_sha256": "0a473906fa60f527218dd920b69892666930b6b7cd0b9ef841c7f7aa82b4fa78",
+  "bom_normalized": false,
+  "work_dir": "D:\\Users\\波尔\\files\\sessions\\prod\\5ec5f139-5a04-4be0-b838-237a21c08150\\bohrium\\pipeline-steward\\assets\\example_mini\\work",
+  "timeout_per_stage_s": 240,
+  "stages": [
+    {
+      "name": "ingest",
+      "script": "ingest_align.py",
+      "cmd": "C:\\Users\\jiagu\\AppData\\Local\\com.bohrium.runtime\\windows-x86_64\\python-06bbd34087073da8\\dependencies\\python\\python.exe D:\\Users\\波尔\\files\\sessions\\prod\\5ec5f139-5a04-4be0-b838-237a21c08150\\bohrium\\pipeline-steward\\scripts\\ingest_align.py --plan D:\\Users\\波尔\\files\\sessions\\prod\\5ec5f139-5a04-4be0-b838-237a21c08150\\bohrium\\pipeline-steward\\assets\\example_mini\\plan.json --out D:\\Users\\波尔\\files\\sessions\\prod\\5ec5f139-5a04-4be0-b838-237a21c08150\\bohrium\\pipeline-steward\\assets\\example_mini\\work\\ingest",
+      "exit_code": 0,
+      "duration_s": 0.129,
+      "stdout_tail": "out=D:\\Users\\波尔\\files\\sessions\\prod\\5ec5f139-5a04-4be0-b838-237a21c08150\\bohrium\\pipeline-steward\\assets\\example_mini\\work\\ingest\\field_mapping.json\nsources=2 columns=5 variants=1 confusions=0 unit_warn=0 keys=1\nself_check=PASS\n",
+      "stderr_tail": "",
+      "status": "ok",
+      "out_dir": "D:\\Users\\波尔\\files\\sessions\\prod\\5ec5f139-5a04-4be0-b838-237a21c08150\\bohrium\\pipeline-steward\\assets\\example_mini\\work\\ingest"
+    },
+    {
+      "name": "stats",
+      "script": "analyze.py",
+      "cmd": "C:\\Users\\jiagu\\AppData\\Local\\com.bohrium.runtime\\windows-x86_64\\python-06bbd34087073da8\\dependencies\\python\\python.exe D:\\Users\\波尔\\files\\sessions\\prod\\5ec5f139-5a04-4be0-b838-237a21c08150\\bohrium\\pipeline-steward\\scripts\\analyze.py --plan D:\\Users\\波尔\\files\\sessions\\prod\\5ec5f139-5a04-4be0-b838-237a21c08150\\bohrium\\pipeline-steward\\assets\\example_mini\\work\\plan_normalized.json --out D:\\Users\\波尔\\files\\sessions\\prod\\5ec5f139-5a04-4be0-b838-237a21c08150\\bohrium\\pipeline-steward\\assets\\example_mini\\work\\analysis",
+      "exit_code": 0,
+      "duration_s": 1.177,
+      "stdout_tail": "out=D:\\Users\\波尔\\files\\sessions\\prod\\5ec5f139-5a04-4be0-b838-237a21c08150\\bohrium\\pipeline-steward\\assets\\example_mini\\work\\analysis\nself_check=PASS\n",
+      "stderr_tail": "",
+      "status": "ok",
+      "out_dir": "D:\\Users\\波尔\\files\\sessions\\prod\\5ec5f139-5a04-4be0-b838-237a21c08150\\bohrium\\pipeline-steward\\assets\\example_mini\\work\\analysis"
+    },
+    {
+      "name": "viz1",
+      "script": "viz_run.py",
+      "cmd": "C:\\Users\\jiagu\\AppData\\Local\\com.bohrium.runtime\\windows-x86_64\\python-06bbd34087073da8\\dependencies\\python\\python.exe D:\\Users\\波尔\\files\\sessions\\prod\\5ec5f139-5a04-4be0-b838-237a21c08150\\bohrium\\pipeline-steward\\scripts\\viz_run.py --plan D:\\Users\\波尔\\files\\sessions\\prod\\5ec5f139-5a04-4be0-b838-237a21c08150\\bohrium\\pipeline-steward\\assets\\example_mini\\work\\plan_fig1.json --out D:\\Users\\波尔\\files\\sessions\\prod\\5ec5f139-5a04-4be0-b838-237a21c08150\\bohrium\\pipeline-steward\\assets\\example_mini\\work\\figure1",
+      "exit_code": 0,
+      "duration_s": 2.11,
+      "stdout_tail": "out=D:\\Users\\波尔\\files\\sessions\\prod\\5ec5f139-5a04-4be0-b838-237a21c08150\\bohrium\\pipeline-steward\\assets\\example_mini\\work\\figure1\nchart=boxplot purpose=compare\nself_check=PASS\n",
+      "stderr_tail": "",
+      "status": "ok",
+      "out_dir": "D:\\Users\\波尔\\files\\sessions\\prod\\5ec5f139-5a04-4be0-b838-237a21c08150\\bohrium\\pipeline-steward\\assets\\example_mini\\work\\figure1"
+    },
+    {
+      "name": "report",
+      "script": "report_gen.py",
+      "cmd": "C:\\Users\\jiagu\\AppData\\Local\\com.bohrium.runtime\\windows-x86_64\\python-06bbd34087073da8\\dependencies\\python\\python.exe D:\\Users\\波尔\\files\\sessions\\prod\\5ec5f139-5a04-4be0-b838-237a21c08150\\bohrium\\pipeline-steward\\scripts\\report_gen.py --plan D:\\Users\\波尔\\files\\sessions\\prod\\5ec5f139-5a04-4be0-b838-237a21c08150\\bohrium\\pipeline-steward\\assets\\example_mini\\plan.json --out D:\\Users\\波尔\\files\\sessions\\prod\\5ec5f139-5a04-4be0-b838-237a21c08150\\bohrium\\pipeline-steward\\assets\\example_mini\\work\\report --analysis-dir D:\\Users\\波尔\\files\\sessions\\prod\\5ec5f139-5a04-4be0-b838-237a21c08150\\bohrium\\pipeline-steward\\assets\\example_mini\\work\\analysis --figure-dir D:\\Users\\波尔\\files\\sessions\\prod\\5ec5f139-5a04-4be0-b838-237a21c08150\\bohrium\\pipeline-steward\\assets\\example_mini\\work\\figure1 --ingest-dir D:\\Users\\波尔\\files\\sessions\\prod\\5ec5f139-5a04-4be0-b838-237a21c08150\\bohrium\\pipeline-steward\\assets\\example_mini\\work\\ingest",
+      "exit_code": 0,
+      "duration_s": 0.21,
+      "stdout_tail": "out=D:\\Users\\波尔\\files\\sessions\\prod\\5ec5f139-5a04-4be0-b838-237a21c08150\\bohrium\\pipeline-steward\\assets\\example_mini\\work\\report\\report.md\nsections=9 figures=1 analyses=1 missing_fields=0\nself_check=PASS\n",
+      "stderr_tail": "",
+      "status": "ok",
+      "out_dir": "D:\\Users\\波尔\\files\\sessions\\prod\\5ec5f139-5a04-4be0-b838-237a21c08150\\bohrium\\pipeline-steward\\assets\\example_mini\\work\\report"
+    }
+  ],
+  "overall_exit": 0,
+  "elapsed_s": 3.631,
+  "notes": [
+    "各阶段独立子进程执行，失败不互相阻断；产物目录按阶段固定命名 ingest/analysis/figure1..N/report，幂等可重跑"
+  ]
+}

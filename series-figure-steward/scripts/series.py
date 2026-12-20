@@ -19,6 +19,7 @@
 import argparse
 import json
 import os
+import re
 import sys
 import traceback
 
@@ -230,6 +231,31 @@ def cmd_inspect(a):
     return 0
 
 
+FONT_WORDS = ("Arial", "Helvetica", "Times", "DejaVu Sans", "Noto Sans", "Source Han",
+              "Microsoft YaHei", "SimHei", "SimSun", "Liberation Sans", "Roboto")
+
+
+def _task_style_hints(text):
+    """从 task.md 文字中确定性提取样式提示：颜色行取 hex、字体行取字体名、背景行取背景色。"""
+    colors, bg, fam = [], None, None
+    for line in text.splitlines():
+        low = line.lower()
+        hexes = re.findall(r"#[0-9a-fA-F]{6}\b|#[0-9a-fA-F]{3}\b", line)
+        if hexes and any(w in low for w in ("色", "color", "palette", "colour", "配色", "主色")):
+            if any(w in low for w in ("背景", "background", "canvas", "底色")) and bg is None:
+                bg = hexes[0]
+            else:
+                for h in hexes:
+                    if h not in colors:
+                        colors.append(h)
+        if fam is None and any(w in low for w in ("字体", "font")):
+            for w in FONT_WORDS:
+                if w.lower() in low:
+                    fam = w
+                    break
+    return {"colors": colors, "background": bg, "font_family": fam}
+
+
 # ---------------------------------------------------------------- plan
 
 def cmd_plan(a):
@@ -243,6 +269,27 @@ def cmd_plan(a):
         except Exception:
             style_json = {}
     ir, coverage = contract.normalize_style_ir(style_json, insp.get("observed_stats"))
+    # task.md 样式提示（确定性提取）：style.json 未给时，从题面文字补齐
+    if insp.get("task_md") and os.path.isfile(insp["task_md"]):
+        try:
+            with open(insp["task_md"], "rb") as f:
+                task_text = f.read().decode("utf-8-sig", errors="replace")
+            hints = _task_style_hints(task_text)
+            srcs = ir.setdefault("sources", {})
+            # 优先级：style.json 显式 > task.md 明示 > 观测统计（观测=待统一的现状，最弱）
+            if hints["colors"] and (not ir["palette"]
+                                    or srcs.get("palette", "").startswith("observed")):
+                ir["palette"] = hints["colors"][:8]
+                srcs["palette"] = "task_md_hint"
+            if hints.get("font_family") and (not ir.get("font_family")
+                                             or srcs.get("font_family", "").startswith("observed")):
+                ir["font_family"] = hints["font_family"]
+                srcs["font_family"] = "task_md_hint"
+            if hints.get("background") and not ir.get("background"):
+                ir["background"] = hints["background"]
+                srcs["background"] = "task_md_hint"
+        except Exception:
+            pass
 
     style_config = {
         "version": 1,
@@ -283,14 +330,15 @@ def cmd_plan(a):
         key = os.path.basename(str(name))
         rec = known_assets.get(key) or known_assets.get(os.path.splitext(key)[0]) or \
             known_assets.get(os.path.splitext(key)[0] + ".svg")
-        binding = {
+        binding = dict(it)  # 保留 stage/match_keys 等全部原始绑定字段
+        binding.update({
             "asset": key,
             "asset_path": (rec or {}).get("path"),
             "target_figure": it.get("target_figure") or it.get("figure") or it.get("target"),
             "role": it.get("role") or it.get("object") or it.get("meaning"),
             "placement": it.get("placement") or {},
             "count": it.get("count", 1),
-        }
+        })
         asset_map["bindings"].append(binding)
         bound.add(key)
     for a_ in insp.get("asset_svgs", []):
@@ -432,6 +480,9 @@ def cmd_unify(a):
                 flog.append({"kind": "summary", "term_replacements": n_rep})
             # 2) 样式统一
             doc.unify(ir, flog)
+            # 2b) style.json 声明背景色时改写满幅背景 rect
+            if ir.get("background"):
+                svgkit.apply_background(doc, ir["background"], flog)
             # 3) 深底对比度修正：文本与背景对比 < 4.5 时吸附到白/黑
             bg_hex, bg_rgb, bg_src = svgkit.detect_background(doc, ir)
             if bg_src != "default_white" and svgkit.luminance(bg_rgb) < 140:
@@ -495,6 +546,94 @@ def cmd_render(a):
     print(json.dumps({"ok": True, "rendered": n_ok, "total": len(results)},
                      ensure_ascii=False))
     return 0
+
+
+# ---------------------------------------------------------------- verify 辅助
+
+def _clone_with_prefix(root, prefix):
+    """深拷贝 SVG 根并给全部 id 与 url(#..)/href(#..) 引用加前缀（并排嵌套防碰撞）。"""
+    import copy as _copy
+    import re as _re
+    root = _copy.deepcopy(root)
+
+    def _rw(e):
+        if e.get("id"):
+            e.set("id", prefix + e.get("id"))
+        for attr in list(e.attrib):
+            v = e.attrib[attr]
+            if isinstance(v, str) and "url(#" in v:
+                e.attrib[attr] = _re.sub(r"url\(#([^)]+)\)",
+                                         lambda m: "url(#" + prefix + m.group(1) + ")", v)
+        for hk in ("href", "{http://www.w3.org/1999/xlink}href"):
+            v = e.get(hk)
+            if v and v.startswith("#"):
+                e.set(hk, "#" + prefix + v[1:])
+        for c in e:
+            _rw(c)
+
+    _rw(root)
+    return root
+
+
+def _build_compare_sheet(insp, produced, out_dir):
+    """把每张图的统一前/后并排嵌进一张对照 SVG（矢量嵌套，无需渲染器）。"""
+    import xml.etree.ElementTree as ET
+    pairs = []
+    for f in insp.get("figure_svgs", []):
+        if not f.get("parse_ok"):
+            continue
+        out_p = os.path.join(out_dir, f["name"])
+        if os.path.isfile(out_p):
+            pairs.append((f["name"], f["path"], out_p))
+    if not pairs:
+        return None
+    cell_w, cell_h, pad, label_h = 460.0, 340.0, 20.0, 28.0
+    cols = 2
+    rows = len(pairs)
+    width = cell_w * cols + pad * (cols + 1)
+    height = (cell_h + label_h) * rows + pad * (rows + 1) + 30
+    _NS = "{http://www.w3.org/2000/svg}"
+    svg = ET.Element(_NS + "svg", {"viewBox": "0 0 {} {}".format(int(width), int(height)),
+                                   "width": str(int(width)), "height": str(int(height))})
+    ET.SubElement(svg, _NS + "rect", {"x": "0", "y": "0", "width": str(int(width)),
+                                      "height": str(int(height)), "fill": "#ffffff"})
+    title = ET.SubElement(svg, _NS + "text", {"x": str(pad), "y": "20", "font-size": "14",
+                                              "font-family": "Arial", "fill": "#333333"})
+    title.text = "Before / After — 系列图风格统一对照（左: 源图，右: 统一后）"
+    for i, (name, src, dst) in enumerate(pairs):
+        y0 = pad + 30 + i * (cell_h + label_h)
+        for j, (path, tag, pfx) in enumerate(((src, "before", "b{}".format(i)),
+                                              (dst, "after", "a{}".format(i)))):
+            x0 = pad + j * (cell_w + pad)
+            try:
+                doc = ET.parse(path)
+                r = _clone_with_prefix(doc.getroot(), pfx + "-")
+            except Exception:
+                continue
+            vb = r.get("viewBox")
+            if vb:
+                vx, vy, vw, vh = (float(x) for x in vb.replace(",", " ").split()[:4])
+            else:
+                vx = vy = 0.0
+                vw = float((r.get("width") or "400").replace("px", "") or 400)
+                vh = float((r.get("height") or "300").replace("px", "") or 300)
+            s = min(cell_w / max(vw, 1), cell_h / max(vh, 1))
+            g = ET.SubElement(svg, _NS + "g", {"transform":
+                                               "translate({},{}) scale({}) translate({},{})".format(
+                                                   x0 + (cell_w - vw * s) / 2,
+                                                   y0 + (cell_h - vh * s) / 2,
+                                                   s, -vx, -vy)})
+            for c in list(r):
+                g.append(c)
+            lab = ET.SubElement(svg, _NS + "text", {"x": str(x0), "y": str(y0 + cell_h + 18),
+                                                    "font-size": "12", "font-family": "Arial",
+                                                    "fill": "#666666"})
+            lab.text = "{} · {}".format(name, tag)
+    dst = os.path.join(out_dir, "comparison_before_after.svg")
+    raw = ET.tostring(svg, encoding="unicode")
+    with open(dst, "w", encoding="utf-8", newline="\n") as f:
+        f.write('<?xml version="1.0" encoding="UTF-8"?>\n' + raw)
+    return dst
 
 
 # ---------------------------------------------------------------- verify
@@ -784,6 +923,15 @@ def cmd_verify(a):
               "统一后字体族: {}".format("、".join(drift["summary"]["font_families_after"][:10])), ""]
     with open(os.path.join(a.out, "consistency_report.md"), "w", encoding="utf-8") as f:
         f.write("\n".join(lines))
+
+    # 对照图（before/after 并排，纯 SVG 嵌套；评审可直接看到统一效果，不影响核验结论）
+    try:
+        sheet = _build_compare_sheet(insp, produced, a.out)
+        if sheet:
+            verif["compare_sheet"] = os.path.basename(sheet)
+            _write_json(a.out, "verification.json", verif)
+    except Exception:
+        pass
     print(json.dumps({"ok": verif["summary"]["errors"] == 0,
                       "status": verif["derived_status"],
                       "errors": verif["summary"]["errors"],

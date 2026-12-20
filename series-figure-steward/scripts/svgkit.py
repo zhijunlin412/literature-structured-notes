@@ -458,7 +458,28 @@ class SvgDoc:
             inline = parse_inline_style(e.get("style"))
             changed = {}
 
-            # fill / stroke：颜色吸附
+            # fill / stroke：类型色 > 显式 color_map > 色板吸附
+            e_type = e.get("data-object-type") or e.get("data-type")
+            if not e_type:
+                ecls = (e.get("class") or "").split()
+                e_type = next((c for c in ecls if c not in ("node", "link", "label", "box")),
+                              None)
+            type_color = None
+            if e_type and style_ir.get("type_colors"):
+                variants = [e_type, e_type.lower(),
+                            re.sub(r"^(node|obj|object|type|asset)-", "", e_type.lower())]
+                tc = None
+                for v in variants:
+                    for k, vv in style_ir["type_colors"].items():
+                        if k.lower() == v:
+                            tc = vv
+                            break
+                    if tc:
+                        break
+                if tc:
+                    rgb_tc = parse_color(tc)
+                    if rgb_tc:
+                        type_color = to_hex(rgb_tc)
             for prop, counter in (("fill", "f"), ("stroke", "s")):
                 cur = st.get(prop)
                 if cur is None:
@@ -469,7 +490,11 @@ class SvgDoc:
                 if rgb is None:
                     continue
                 hx = to_hex(rgb)
-                new = color_map.get(hx)
+                new = None
+                if type_color and prop == "fill":
+                    new = type_color
+                if new is None:
+                    new = color_map.get(hx)
                 if new is None:
                     lab = rgb_to_lab(rgb)
                     pool = grays if (grays and is_gray(rgb)) else palette
@@ -586,6 +611,9 @@ class SvgDoc:
         h = float(placement.get("height", w))
         x = float(placement.get("x", vx + vw - w - vw * 0.03))
         y = float(placement.get("y", vy + vh * 0.03))
+        # 画布内收拢：放置坐标钳制在 viewBox 内
+        x = max(vx, min(x, vx + vw - w))
+        y = max(vy, min(y, vy + vh - h))
         use = ET.Element(NS + "use", {
             "href": "#" + prefix + "root",
             "x": _fmt_num(x), "y": _fmt_num(y),
@@ -706,6 +734,44 @@ def detect_background(doc, style_ir=None):
                 if rgb:
                     return to_hex(rgb), rgb, "fullbleed_rect"
     return "#ffffff", (255, 255, 255), "default_white"
+
+
+def apply_background(doc, bg_hex, log):
+    """style.json 声明背景色时：把满幅背景 rect 的 fill 改为声明色（不插入新元素）。
+
+    找不到满幅 rect 时不动（透明底由交付环境决定），返回 False。
+    """
+    target = parse_color(bg_hex)
+    if target is None:
+        return False
+    vb, _, _ = doc.viewbox()
+    if not vb:
+        return False
+    try:
+        vx, vy, vw, vh = (float(x) for x in vb.replace(",", " ").split()[:4])
+    except ValueError:
+        return False
+    for e in doc.all_elements():
+        t = e.tag.split("}")[-1] if isinstance(e.tag, str) else ""
+        if t != "rect":
+            continue
+        try:
+            w = float(e.get("width", 0)); h = float(e.get("height", 0))
+        except ValueError:
+            continue
+        if vw > 0 and w * h >= 0.95 * vw * vh:
+            cur = parse_color(e.get("fill"))
+            if cur and to_hex(cur).lower() == to_hex(target).lower():
+                return False
+            inline = parse_inline_style(e.get("style"))
+            inline.pop("fill", None)
+            inline["fill"] = to_hex(target)
+            e.set("style", dump_inline_style(inline))
+            if e.get("fill") is not None:
+                e.set("fill", to_hex(target))
+            log.append({"kind": "background", "to": to_hex(target)})
+            return True
+    return False
 
 
 # ---------------------------------------------------------------- 术语替换

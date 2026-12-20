@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 400 300" width="400" height="300" font-family="Helvetica">
+  <rect x="40" y="40" width="120" height="80" fill="#1f78b5" stroke="#333333" stroke-width="1.6"/>
+  <circle cx="260" cy="80" r="35" fill="#ff7f0e" stroke="#333333" stroke-width="1.6"/>
+  <line x1="160" y1="80" x2="225" y2="80" stroke="#333333" stroke-width="1.6"/>
+  <text x="60" y="90" font-size="12.3" fill="#444444">Treatment</text>
+  <text x="240" y="140" font-size="12.1" fill="#444444">Cells</text>
+  <text x="40" y="270" font-size="13.8" fill="#444444">Fig 2. Drug A</text>
+</svg>

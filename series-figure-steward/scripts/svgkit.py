@@ -351,7 +351,8 @@ class SvgDoc:
             if self._inside_defs(e, pmap):
                 continue
             t = e.tag.split("}")[-1] if isinstance(e.tag, str) else ""
-            if t in ("text", "tspan"):
+            # 只按 text 元素取整行（tspan 不单独计，与替换写回模型一致）
+            if t == "text":
                 txt = "".join(e.itertext())
                 items.append(txt)
         return items
@@ -653,6 +654,237 @@ def fingerprint_report(doc):
         "drawn_nodes": doc.count_drawn_nodes(),
         "viewbox": doc.viewbox(),
     }
+
+
+# ---------------------------------------------------------------- 背景与对比度
+
+def rel_luminance_wcag(rgb):
+    def f(c):
+        c = c / 255.0
+        return c / 12.92 if c <= 0.03928 else ((c + 0.055) / 1.055) ** 2.4
+    r, g, b = (f(x) for x in rgb)
+    return 0.2126 * r + 0.7152 * g + 0.0722 * b
+
+
+def contrast_ratio(rgb1, rgb2):
+    l1, l2 = rel_luminance_wcag(rgb1), rel_luminance_wcag(rgb2)
+    hi, lo = max(l1, l2), min(l1, l2)
+    return (hi + 0.05) / (lo + 0.05)
+
+
+def detect_background(doc, style_ir=None):
+    """画布背景色：style_ir 声明 > 满幅 rect > 白。返回 (hex, rgb, source)。"""
+    ir = style_ir or {}
+    for key in ("background", "canvas_background"):
+        v = ir.get(key)
+        if isinstance(v, str):
+            rgb = parse_color(v)
+            if rgb:
+                return to_hex(rgb), rgb, "style_ir"
+    # 满幅 rect（viewBox 覆盖率 ≥95% 且 fill 非 none 的最底层元素）
+    vb, _, _ = doc.viewbox()
+    if vb:
+        try:
+            vx, vy, vw, vh = (float(x) for x in vb.replace(",", " ").split()[:4])
+        except ValueError:
+            vx, vy, vw, vh = 0, 0, 0, 0
+        for e in doc.all_elements():
+            t = e.tag.split("}")[-1] if isinstance(e.tag, str) else ""
+            if t != "rect":
+                continue
+            try:
+                x = float(e.get("x", 0)); y = float(e.get("y", 0))
+                w = float(e.get("width", 0)); h = float(e.get("height", 0))
+            except ValueError:
+                continue
+            if vw > 0 and w * h >= 0.95 * vw * vh:
+                fill = e.get("fill")
+                if fill is None:
+                    st = parse_inline_style(e.get("style"))
+                    fill = st.get("fill")
+                rgb = parse_color(fill)
+                if rgb:
+                    return to_hex(rgb), rgb, "fullbleed_rect"
+    return "#ffffff", (255, 255, 255), "default_white"
+
+
+# ---------------------------------------------------------------- 术语替换
+
+# 默认受保护的科学实体（不被术语替换误改）
+PROTECTED_PATTERNS = [
+    r"\bpH\s*\d+(?:\.\d+)?", r"\b\d+(?:\.\d+)?\s*°[CF]\b", r"\bOD\s*\d+\b",
+    r"\bOD\d{3}\b", r"\bPBS\b", r"\b\d+(?:\.\d+)?\s*(?:μL|µL|mL|nL|L|mg|μg|µg|ng|g|mM|nM|μM|µM|M)\b",
+    r"\bn\s*=\s*\d+\b",
+]
+
+
+def apply_term_replacements(doc, rules, extra_protected, log):
+    """把 (alias→canonical) 规则应用到可见文本。跨 tspan 匹配会合并改写。
+
+    rules: [(alias, canonical)]，按 alias 长度降序应用；
+    extra_protected: 额外保护正则列表；返回替换计数。
+    只改 text/tspan 的文本载荷，不动 id/class/data-*。
+    """
+    rules = sorted([(a, c) for a, c in rules if a and c and a != c],
+                   key=lambda rc: len(rc[0]), reverse=True)
+    protected = [re.compile(p) for p in PROTECTED_PATTERNS]
+    for p in extra_protected or []:
+        try:
+            protected.append(re.compile(p))
+        except re.error:
+            pass
+    total = 0
+    texts = [e for e in doc.all_elements()
+             if isinstance(e.tag, str) and e.tag.split("}")[-1] == "text"]
+    for te in texts:
+        spans = [e for e in te.iter() if e is not te and isinstance(e.tag, str)
+                 and e.tag.split("}")[-1] == "tspan"]
+        if spans:
+            pieces = ["".join(sp.itertext()) for sp in spans]
+            joined = "".join(pieces)
+            direct = te.text or ""
+            if direct.strip():
+                joined = direct + joined
+                pieces = [direct] + pieces
+                spans = [None] + spans
+        else:
+            joined = "".join(te.itertext())
+            pieces = [joined]
+            spans = [None]
+        if not joined.strip():
+            continue
+        new_joined, cnt = _replace_preserving_protection(joined, rules, protected)
+        if cnt == 0:
+            continue
+        total += cnt
+        if new_joined == joined:
+            continue
+        # 回写：长度不变的按原分段切回；长度变化的合并进首段、清空后续段
+        if len(spans) > 1 and len(new_joined) == len(joined):
+            pos = 0
+            for sp, piece in zip(spans, pieces):
+                seg = new_joined[pos:pos + len(piece)]
+                _set_text(sp if sp is not None else te, seg)
+                pos += len(piece)
+        else:
+            _set_text(spans[0] if spans[0] is not None else te, new_joined)
+            for sp in spans[1:]:
+                _set_text(sp, "")
+        log.append({"kind": "term_replace", "count": cnt,
+                    "text_before": joined[:120], "text_after": new_joined[:120]})
+    return total
+
+
+def _replace_preserving_protection(s, rules, protected):
+    """在保护段不被改动的前提下做别名→正名替换。返回 (新串, 替换次数)。"""
+    spans_prot = []
+    for pat in protected:
+        for m in pat.finditer(s):
+            spans_prot.append((m.start(), m.end()))
+    spans_prot.sort()
+    # 合并重叠保护段
+    merged = []
+    for a, b in spans_prot:
+        if merged and a <= merged[-1][1]:
+            merged[-1] = (merged[-1][0], max(merged[-1][1], b))
+        else:
+            merged.append((a, b))
+
+    def _in_prot(pos, end):
+        return any(pos < b and end > a for a, b in merged)
+
+    cnt = 0
+    for alias, canon in rules:
+        pat = re.compile(r"(?<![\w])" + re.escape(alias) + r"(?![\w])")
+        out = []
+        last = 0
+        for m in pat.finditer(s):
+            if _in_prot(m.start(), m.end()):
+                continue
+            out.append(s[last:m.start()])
+            out.append(canon)
+            last = m.end()
+            cnt += 1
+        out.append(s[last:])
+        s = "".join(out)
+        # 保护段坐标在长度变化后失效，重建
+        merged2 = []
+        for p in protected:
+            for m in p.finditer(s):
+                merged2.append((m.start(), m.end()))
+        merged2.sort()
+        merged = []
+        for a, b in merged2:
+            if merged and a <= merged[-1][1]:
+                merged[-1] = (merged[-1][0], max(merged[-1][1], b))
+            else:
+                merged.append((a, b))
+    return s, cnt
+
+
+def _set_text(elem, value):
+    """设置 text/tspan 的首段文本。"""
+    elem.text = value
+
+
+def expected_texts_after(before_texts, rules):
+    """对 before 文本序列应用同一替换规则，得到期望的 after 文本（C3 授权变更核验用）。"""
+    rules = sorted([(a, c) for a, c in rules if a and c and a != c],
+                   key=lambda rc: len(rc[0]), reverse=True)
+    protected = [re.compile(p) for p in PROTECTED_PATTERNS]
+    out = []
+    for t in before_texts:
+        s, _ = _replace_preserving_protection(t, rules, protected)
+        out.append(s)
+    return out
+
+
+# ---------------------------------------------------------------- 节点定位（素材放置）
+
+def find_node_positions(doc, keys):
+    """按 data-node-id / id / class 片段 / 文本内容匹配节点，返回 {key: (x, y, w, h)}。
+
+    坐标取形状属性或 text 的 x/y；<g> 取子元素并集。找不到的 key 不出现在结果里。
+    """
+    found = {}
+    if not keys:
+        return found
+    for e in doc.all_elements():
+        if not isinstance(e.tag, str):
+            continue
+        t = e.tag.split("}")[-1]
+        cand = set()
+        for attr in ("data-node-id", "id", "data-object-type", "data-asset-id"):
+            v = e.get(attr)
+            if v:
+                cand.add(v)
+        for c in (e.get("class") or "").split():
+            cand.add(c)
+        if t == "text":
+            txt = "".join(e.itertext()).strip()
+            if txt:
+                cand.add(txt)
+        hit = next((k for k in keys if k in cand), None)
+        if not hit or hit in found:
+            continue
+        pos = None
+        try:
+            if t == "rect":
+                pos = (float(e.get("x", 0)), float(e.get("y", 0)),
+                       float(e.get("width", 0)), float(e.get("height", 0)))
+            elif t == "circle":
+                r = float(e.get("r", 0))
+                pos = (float(e.get("cx", 0)) - r, float(e.get("cy", 0)) - r, 2 * r, 2 * r)
+            elif t == "ellipse":
+                rx = float(e.get("rx", 0)); ry = float(e.get("ry", 0))
+                pos = (float(e.get("cx", 0)) - rx, float(e.get("cy", 0)) - ry, 2 * rx, 2 * ry)
+            elif t == "text":
+                pos = (float(e.get("x", 0)), float(e.get("y", 0)), 60.0, 16.0)
+        except (TypeError, ValueError):
+            pos = None
+        if pos:
+            found[hit] = pos
+    return found
 
 
 def compare_fingerprints(before, after):

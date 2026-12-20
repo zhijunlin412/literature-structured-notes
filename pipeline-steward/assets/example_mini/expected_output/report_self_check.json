@@ -1,0 +1,47 @@
+{
+  "overall": "PASS",
+  "checks": [
+    {
+      "item": "main.n_raw=8 出现在报告",
+      "pass": true
+    },
+    {
+      "item": "main.n_duplicates_dropped=0 出现在报告",
+      "pass": true
+    },
+    {
+      "item": "main.n_analysis=8 出现在报告",
+      "pass": true
+    },
+    {
+      "item": "ref.n_raw=7 出现在报告",
+      "pass": true
+    },
+    {
+      "item": "ref.n_duplicates_dropped=0 出现在报告",
+      "pass": true
+    },
+    {
+      "item": "ref.n_analysis=7 出现在报告",
+      "pass": true
+    },
+    {
+      "item": "compare 统计量 -9.3208 出现在报告",
+      "pass": true
+    },
+    {
+      "item": "图件 D:\\Users\\波尔\\files\\sessions\\prod\\5ec5f139-5a04-4be0-b838-237a21c08150\\bohrium\\pipeline-steward\\assets\\example_mini\\work\\figure1\\figure.svg 存在",
+      "pass": true
+    },
+    {
+      "item": "报告无 Python None 字面残留",
+      "pass": true
+    },
+    {
+      "item": "报告无未填充模板占位",
+      "pass": true
+    }
+  ],
+  "note": "核对报告正文的关键数字逐一来自源 JSON（同源回填验证）",
+  "elapsed_s": 0.01
+}

@@ -1,0 +1,70 @@
+{
+  "tool": "pipeline-steward naive_counterfactual.py",
+  "version": "1.0.0",
+  "ts_utc": "2026-12-20T04:38:11Z",
+  "plan_sha256": "a49af320eecfffb9108fcb5aea452402fb69228feb3a4114547bc341e1208705",
+  "definitions": {
+    "naive": "裸读：不去重、不认哨兵、不做范围校验；无法解析的单元格静默跳过",
+    "keep": "未去重：哨兵/越界按 plan 口径置空剔除，但保留整行重复",
+    "audited": "主口径：analyze.py 实际交付（去重+置空+成对剔除）"
+  },
+  "analyses": [
+    {
+      "id": "cmp",
+      "type": "compare",
+      "dataset": "main",
+      "naive": {
+        "A": {
+          "n": 3,
+          "mean": 10.766666666666666
+        },
+        "B": {
+          "n": 4,
+          "mean": 12.75
+        }
+      },
+      "keep": {
+        "A": {
+          "n": 3,
+          "mean": 10.766666666666666
+        },
+        "B": {
+          "n": 4,
+          "mean": 12.75
+        }
+      },
+      "audited": {
+        "A": {
+          "n": 3,
+          "mean": 10.766666666666666
+        },
+        "B": {
+          "n": 4,
+          "mean": 12.75
+        }
+      },
+      "max_abs_dev_naive": 0.0,
+      "max_abs_dev_keep": 0.0,
+      "notes": [],
+      "rows": {
+        "n_raw": 8
+      },
+      "target": "value by group"
+    }
+  ],
+  "summary": {
+    "n_analyses": 1,
+    "worst_abs_dev_naive": 0.0,
+    "worst_abs_dev_keep": 0.0
+  },
+  "self_check": {
+    "overall": "PASS",
+    "checks": [
+      {
+        "item": "逐分析异常已记入 notes，不静默",
+        "pass": true
+      }
+    ]
+  },
+  "elapsed_s": 0.007
+}

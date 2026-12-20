@@ -203,6 +203,13 @@ def normalize_style_ir(style_json, observed_stats=None):
                 _flatten_colors(v, ir[target])
                 used_keys.add(h)
                 coverage[h] = coverage.get(h, "mapped→{}".format(target))
+    for h in TYPECOLOR_HINTS:
+        if h in sj and isinstance(sj[h], dict):
+            for k, v in sj[h].items():
+                if isinstance(v, str):
+                    ir["type_colors"][k] = v
+            used_keys.add(h)
+            coverage[h] = "mapped→type_colors"
     for h in COLORMAP_HINTS:
         if h in sj and isinstance(sj[h], dict):
             for k, v in sj[h].items():
@@ -257,7 +264,7 @@ def normalize_style_ir(style_json, observed_stats=None):
             _flatten_numbers(sj[h], ir["font_sizes"])
             used_keys.add(h)
             coverage[h] = "mapped→font_sizes"
-    for h in WIDTH_HINTS:
+    for h in WIDTH_HINTS + ("stroke",):
         if h in sj:
             _flatten_numbers(sj[h], ir["stroke_widths"])
             used_keys.add(h)

@@ -751,6 +751,12 @@ def apply_background(doc, bg_hex, log):
         vx, vy, vw, vh = (float(x) for x in vb.replace(",", " ").split()[:4])
     except ValueError:
         return False
+    first_drawn = None
+    for e in doc.all_elements():
+        t0 = e.tag.split("}")[-1] if isinstance(e.tag, str) else ""
+        if t0 in GEOM_ATTRS and not doc._inside_defs(e):
+            first_drawn = e
+            break
     for e in doc.all_elements():
         t = e.tag.split("}")[-1] if isinstance(e.tag, str) else ""
         if t != "rect":
@@ -759,7 +765,8 @@ def apply_background(doc, bg_hex, log):
             w = float(e.get("width", 0)); h = float(e.get("height", 0))
         except ValueError:
             continue
-        if vw > 0 and w * h >= 0.95 * vw * vh:
+        # 只把"第一个绘制的图元"当背景：大内容 rect 不误染（v4 教训）
+        if vw > 0 and w * h >= 0.95 * vw * vh and e is first_drawn:
             cur = parse_color(e.get("fill"))
             if cur and to_hex(cur).lower() == to_hex(target).lower():
                 return False

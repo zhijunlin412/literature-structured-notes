@@ -28,6 +28,26 @@ python -X utf8 export_artwork.py <要求.json> <作图脚本.py> <输出目录>
   Ghostscript/Inkscape；PyMuPDF 缺失时自动降级到内置标准库 PDF 解析器并在
   audit.json 中注明引擎。
 
+## 平台测试运行手册（Harness 执行指引）
+
+平台测试材料位于 `/input`（`case.json`、`task.md` 与各案例的 要求.json、
+作图脚本.py）。按以下步骤执行，不要改写 export_artwork.py，不要手工编辑
+任何输出文件：
+
+1. 读 `/input/case.json` 与 `task.md`，确定案例清单与每个案例的要求 JSON、
+   作图脚本路径。
+2. **逐案例**调用脚本：
+   - 单案例：`python -X utf8 export_artwork.py <要求.json> <作图脚本.py> /app/output`
+   - 多案例：`输出目录` 用 `/app/output/<case_id>/`（避免各案例的
+     preflight.json/result.json 互相覆盖），每个案例独立调用一次。
+3. 脚本自动完成：导出图文件（与 file_name 精确同名）、实测并写
+   preflight.json、写 result.json（自动从 `/input/case.json` 或要求文件同级
+   的 case.json 镜像 output_contract 字段；找不到时字段如实置 null）。
+4. 多案例时在 `/app/output/result.json` 写汇总：status（全部 success 才为
+   success，否则 partial）、各案例产物相对路径、all_pass 汇总。
+5. 收尾检查：图文件存在且非空；preflight.json 的 `all_pass` 与 checks 一致；
+   失败项保持如实，不要为了凑全过而改动产物。
+
 ## 管线与判断规则
 
 1. **读取要求**：按 12 字段权威 schema 归一；常见大小写变体与别名映射记录到

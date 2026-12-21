@@ -319,6 +319,76 @@ def main(argv=None):
                         root / "outF", extra=["--overrides", str(root / "overridesF.json")])
     record("F: exit 0 via overrides", rc_f == 0, "rc=%d" % rc_f)
 
+    # ---------------- case G: real organizer-local-v1 shape + side files ------
+    root_g = root / "caseG"
+    root_g.mkdir(parents=True, exist_ok=True)
+    make_original(root_g / "original.png", (760, 500),
+                  [("Temprature", (300, 450)), ("5 uM threshold", (540, 90)),
+                   ("Wild type", (60, 90))])
+    (root_g / "case.json").write_text(json.dumps({
+        "case_id": "selftest-G-organizer",
+        "topic_id": "G04",
+        "title": "organizer-local-v1 shape probe",
+        "task_file": "/input/task.md",
+        "input_files": [
+            {"path": "/input/capability_scope.json", "bytes": 60},
+            {"path": "/input/font_rules.json", "bytes": 90},
+            {"path": "/input/original.png", "bytes": 100},
+            {"path": "/input/task.md", "bytes": 200},
+        ],
+        "output_contract": {
+            "figure": {"type": "path", "required": True, "value": "figure.png"},
+            "labels_check": {"type": "path", "required": True,
+                             "value": "labels_check.json"},
+        },
+        "output_root": "/app/output",
+        "case_schema": "organizer-local-v1",
+        "capability_scope": "/input/capability_scope.json",
+    }, ensure_ascii=False), encoding="utf-8")
+    (root_g / "capability_scope.json").write_text(
+        json.dumps({"constraints": ["label_fix", "no_redraw"],
+                    "allowed_tools": ["local_python"]}), encoding="utf-8")
+    (root_g / "font_rules.json").write_text(json.dumps(
+        {"family": "DejaVu Sans", "min_size_px": 10, "weight": "bold"}),
+        encoding="utf-8")
+    (root_g / "terms.json").write_text(json.dumps(
+        {"Wild type": "野生型", "Knockout": "敲除型"}), encoding="utf-8")
+    (root_g / "task.md").write_text(
+        "按词表修正标签；删除右上角的阈值标注 \"5 uM threshold\"。\n",
+        encoding="utf-8")
+    labels_g = [
+        {"id": "L1", "old": "Temprature", "new": "温度 (K)",
+         "bbox": [290, 446, 470, 476]},
+        {"id": "L2", "old": "5 uM threshold", "bbox": [536, 86, 690, 112]},
+        {"id": "L3", "old": "Wild type", "bbox": [56, 86, 190, 112]},
+    ]
+    case_g_path = root_g / "case.json"
+    case_g = json.loads(case_g_path.read_text(encoding="utf-8"))
+    case_g["labels"] = labels_g
+    case_g["language"] = "zh"
+    case_g_path.write_text(json.dumps(case_g, ensure_ascii=False), encoding="utf-8")
+    rc_g = run_pipeline({"case_path": case_g_path, "task_path": root_g / "task.md"},
+                        root / "workG", root / "outG")
+    record("G: exit 0", rc_g == 0, "rc=%d" % rc_g)
+    res_g = json.loads((root / "outG" / "result.json").read_text(encoding="utf-8"))
+    record("G: contract value fields", res_g.get("figure") == "figure.png"
+           and res_g.get("labels_check") == "labels_check.json",
+           str({k: res_g.get(k) for k in ("figure", "labels_check")}))
+    check_g = json.loads((root / "outG" / "labels_check.json").read_text(encoding="utf-8"))
+    by_id = {c["id"]: c for c in check_g["labels"]}
+    record("G: remove label erased", by_id["L2"]["checks"].get("removed") is True,
+           str(by_id["L2"]["checks"]))
+    if have_cjk():
+        record("G: glossary zh resolved",
+               by_id["L3"]["rendered"] == ["野生型"], str(by_id["L3"]["rendered"]))
+    else:
+        record("G: glossary zh resolved (SKIP no CJK)", True)
+    plan_g = json.loads((root / "workG" / "case_plan.json").read_text(encoding="utf-8"))
+    record("G: font_rules honored+logged",
+           any("font_rules keys not auto-applied: weight" in w
+               for w in plan_g.get("warnings", [])),
+           str(plan_g.get("warnings", [])))
+
     # ---------------- summary --------------------------------------------------
     failed = [r for r in RESULTS if not r[1]]
     print("\nselftest: %d/%d passed" % (len(RESULTS) - len(failed), len(RESULTS)))

@@ -33,10 +33,16 @@ python -X utf8 export_artwork.py <要求.json> <作图脚本.py> <输出目录>
 1. **读取要求**：按 12 字段权威 schema 归一；常见大小写变体与别名映射记录到
    audit.json，未知字段进 warnings，同字段冲突取值直接失败，不静默忽略。
 2. **取图**：导入作图脚本（临时切到脚本目录解析相对引用），只调用
-   `make_figure()`；校验返回类型，绝不修改其科学数据。
+   `make_figure()`；返回值不是 Figure 时回退到当前 pyplot 图；校验类型，
+   绝不修改其科学数据。**中和脚本在 import 时污染的 rcParams**
+   （`savefig.bbox='tight'` 自动裁边、`savefig.dpi`、`savefig.transparent`、
+   `pdf/ps.fonttype=3`），导出一律按契约口径执行。
 3. **准备（只动呈现层）**：
    - 尺寸：保持原纵横比设到 `width_mm`；仅当高度超 `max_height_mm` 时等比缩小
      （此时宽度如实不达标，不拉伸、不裁剪、不用 tight bbox 掩盖）。
+   - 版面完整：渲染器级实测全部文字包围盒；越出画布时组合执行
+     平移居中 ⇄ Axes 等比内缩 ⇄ 按比例缩字号（任务允许"字号适当缩小"），
+     到下限仍越界则 `label_clearance` 如实失败；画布物理尺寸始终不变。
    - 最小线宽（PDF/EPS）：遍历 Line2D/Patch/Collection，把每个可见正线宽抬到
      `min_line_width_pt`；同步抬高 axes/tick/grid/patch 等 rcParams（tick 在
      draw 时按 rcParams 重建）。零宽（不绘制）线保持不动。
@@ -60,8 +66,12 @@ python -X utf8 export_artwork.py <要求.json> <作图脚本.py> <输出目录>
 6. **报告**：preflight.json 严格按契约给出必含键（所有格式：format、
    width_mm、height_mm、file_size_mb；TIFF：dpi、color_mode，LZW 时加
    compression；PDF/EPS：fonts、min_line_width_pt，PDF 含位图时加 dpi；
-   transparency_allowed=false 时加 transparency），`all_pass` 为各项与运算。
-   量不出的项如实判失败或置 null，绝不凑数。
+   transparency_allowed=false 时加 transparency），另附真实量测的增广检查
+   （pages、render_nonblank、vector_content、no_type3、selectable_text、
+   label_clearance）与 failures/limitations/status_summary/measurement_basis/
+   metrics 列表镜像；`all_pass` 为各项与运算。量不出的项如实判失败、置 null
+   或写入 limitations，绝不凑数。result.json 镜像 all_pass/failures/files/
+   status_summary 与 output_contract 字段。
 
 ## 复用到新案例
 

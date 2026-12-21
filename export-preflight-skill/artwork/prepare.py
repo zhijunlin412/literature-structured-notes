@@ -451,6 +451,77 @@ def fit_layout(fig, layout: dict, ops, axes_floor: float = 0.5,
     return current
 
 
+# ---------------------------------------------------------------- 缺字
+
+def fix_missing_glyphs(fig, ops, fallback_family: str = "DejaVu Sans") -> dict:
+    """检测当前字体无法渲染的字符，并把对应文字改到能覆盖的回退字体。
+
+    缺字在导出文件里呈现为 .notdef 方块（“特殊符号缺失”），属于图文完整
+    性缺陷；回退字体只改字形来源，不改文字内容。数学式（$...$）走独立的
+    mathtext 字体，跳过。回退按候选链取第一个覆盖缺失字符且本机可用的
+    字体。返回 {"checked", "fixed_texts", "still_missing"}。
+    """
+    from matplotlib import font_manager, ft2font
+
+    report = {"checked": 0, "fixed_texts": [], "still_missing": []}
+    candidates = [fallback_family, "Noto Sans CJK SC", "Noto Sans CJK",
+                  "SimHei", "Microsoft YaHei", "Arial Unicode MS",
+                  "WenQuanYi Zen Hei", "sans-serif"]
+    fallback_maps = []
+    for name in candidates:
+        try:
+            path = font_manager.findfont(
+                font_manager.FontProperties(family=name),
+                fallback_to_default=False)
+            fallback_maps.append((name, ft2font.FT2Font(path).get_charmap()))
+        except Exception:
+            continue
+
+    for text in fig.findobj(Text):
+        content = str(text.get_text())
+        if not content.strip() or "$" in content:
+            continue
+        report["checked"] += 1
+        try:
+            path = font_manager.findfont(text.get_fontproperties())
+            cmap = ft2font.FT2Font(path).get_charmap()
+        except Exception:
+            continue
+        missing = sorted({
+            ch for ch in content
+            if ord(ch) > 32 and ord(ch) not in cmap
+        })
+        if not missing:
+            continue
+        chosen = None
+        for name, fmap in fallback_maps:
+            if all(ord(ch) in fmap for ch in missing):
+                chosen = name
+                break
+        if chosen is not None:
+            try:
+                text.set_fontfamily(chosen)
+                report["fixed_texts"].append({
+                    "text": content[:40],
+                    "chars": "".join(missing),
+                    "fallback": chosen,
+                })
+                continue
+            except Exception:
+                pass
+        report["still_missing"].append({
+            "text": content[:40], "chars": "".join(missing)})
+    if report["fixed_texts"]:
+        ops.append({
+            "operation": "fallback_font_for_missing_glyphs",
+            "fixed": len(report["fixed_texts"]),
+            "still_missing": report["still_missing"],
+            "text_content_modified": False,
+            "scientific_data_modified": False,
+        })
+    return report
+
+
 def shrink_axes_for_clearance(fig, layout: dict, ops, floor: float = 0.65,
                               max_iter: int = 6) -> dict:
     """文字越出画布时把各 Axes 等比内缩（画布物理尺寸不变，字号不变）。

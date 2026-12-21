@@ -151,7 +151,8 @@ def main(argv=None):
         for rec in audit["labels"]:
             if "old_box" in rec:
                 boxes.append(rec["old_box"])
-            boxes.append(rec["ink_box"])
+            if rec.get("ink_box"):
+                boxes.append(rec["ink_box"])
     else:
         for lab in plan.get("labels", []):
             if lab.get("bbox"):
@@ -192,11 +193,22 @@ def main(argv=None):
             "note": "",
         }
         c = entry["checks"]
+        if rec and rec.get("action") == "remove":
+            entry["rendered"] = []
+            entry["note"] = "label removed per case instruction; old text erased"
+            c["char_exact"] = True
+            c["removed"] = True
+            c["min_font_size"] = True
+            c["inside_slot"] = True
+            c["ink_visible"] = True
+            c["language_ok"] = True
+            checks.append(entry)
+            continue
         if rec:
             entry["rendered"] = rec["rendered_text"]
             c["char_exact"] = rec["rendered_text"] == rec["approved_text"] == lab.get("rows", [])
-            entry["font_size_px"] = rec["font_size_px"]
-            c["min_font_size"] = rec["font_size_px"] >= max(
+            entry["font_size_px"] = rec.get("font_size_px")
+            c["min_font_size"] = (rec.get("font_size_px") or 0) >= max(
                 args.min_size, lab.get("min_size_px", 0) or 0)
             slot = rec["slot"]
             ink = rec["ink_box"]

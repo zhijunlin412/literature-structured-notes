@@ -255,6 +255,21 @@ def main() -> int:
         results.append({"case": "height_cap_binding", "ok": True,
                         "note": f"按预期如实失败: {str(exc)[:120]}"})
 
+    # 11. 作图脚本污染 rcParams（savefig.bbox=tight / fonttype=3 / transparent）
+    #     ——任务书明确警告的真实坑；导出层必须全部中和
+    results.append(run_case(
+        "rc_pollution_pdf", base_req(
+            file_name="Fig11.pdf", format="PDF", fonts="embed",
+            min_line_width_pt=0.5, transparency_allowed=False, width_mm=85),
+        "make_figure_polluted", independent=independent_pdf_text_extractable))
+
+    results.append(run_case(
+        "rc_pollution_tiff", base_req(
+            file_name="Fig12.tif", format="TIFF", dpi=600, color_mode="RGB",
+            compression="LZW", fonts=None, min_line_width_pt=None,
+            transparency_allowed=False, width_mm=85),
+        "make_figure_polluted", independent=independent_tiff))
+
     passed = sum(1 for r in results if r.get("ok"))
     print(json.dumps({"passed": passed, "total": len(results)}, ensure_ascii=False))
     for r in results:

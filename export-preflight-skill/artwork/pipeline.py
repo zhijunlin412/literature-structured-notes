@@ -20,8 +20,10 @@ from matplotlib.figure import Figure
 
 from . import __version__, exporters, harbor, inspectors, preflight as preflight_mod
 from .prepare import (
+    analyze_layout,
     apply_target_size,
     enforce_min_line_width,
+    fit_layout,
     flatten_transparency,
     min_linewidth_rc_overrides,
 )
@@ -70,9 +72,14 @@ def load_figure(plot_path):
         if sys.path and sys.path[0] == str(plot_path.parent):
             sys.path.pop(0)
     if not isinstance(figure, Figure):
-        raise ValueError(
-            f"make_figure() 必须返回 matplotlib.figure.Figure，实际为 {type(figure).__name__}"
-        )
+        # 有的作图脚本不显式返回 Figure；此时取当前 pyplot 图（须确有其物）
+        candidate = plt.gcf()
+        if figure is None and isinstance(candidate, Figure) and candidate.axes:
+            figure = candidate
+        else:
+            raise ValueError(
+                f"make_figure() 必须返回 matplotlib.figure.Figure，实际为 {type(figure).__name__}"
+            )
     if figure.canvas is None:
         FigureCanvasBase(figure)
     return figure
@@ -140,6 +147,10 @@ def run_export(req_path, plot_path, output_dir) -> int:
                 enforce_min_line_width(figure, req["min_line_width_pt"], ops)
             if not req["transparency_allowed"]:
                 flatten_transparency(figure, ops)
+            # 版面完整性：平移居中 ⇄ 内缩 Axes ⇄ 缩字号 的组合修正
+            layout = analyze_layout(figure)
+            if layout.get("overflow_count"):
+                layout = fit_layout(figure, layout, ops)
             rc_overrides = {}
             if req["min_line_width_pt"] is not None and req["format"] in ("PDF", "EPS"):
                 rc_overrides = min_linewidth_rc_overrides(req["min_line_width_pt"])
@@ -152,10 +163,14 @@ def run_export(req_path, plot_path, output_dir) -> int:
 
             stage = "inspection"
             measured = inspectors.inspect_artwork(target, req["format"])
-            preflight = preflight_mod.build_preflight(req, measured, target)
+            preflight = preflight_mod.build_preflight(
+                req, measured, target, layout=layout,
+                warnings=req.get("_warnings", []),
+            )
             audit = _audit_document(
                 req, req_path, plot_path, target, measured, ops, preflight
             )
+            audit["layout_analysis"] = layout
         finally:
             try:
                 plt.close(figure)

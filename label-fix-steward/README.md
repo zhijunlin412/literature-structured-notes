@@ -23,7 +23,7 @@ Python 3.9+；Pillow、fontTools（运行时按 `environment/resources.yaml` 探
 python scripts/selftest.py
 ```
 
-26 项断言，全部基于本机合成探针（`official=false`），不依赖平台数据、不联网。
+31 项断言，全部基于本机合成探针（`official=false`），不依赖平台数据、不联网。
 
 ## 许可
 

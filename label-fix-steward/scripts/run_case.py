@@ -93,15 +93,26 @@ def build_render_plan(plan, fonts_block, typography, work):
     missing_bbox = []
     for lab in plan["labels"]:
         rows = lab.get("rows") or []
+        bbox = lab.get("bbox")
+        if lab.get("action") == "remove":
+            if bbox is None:
+                missing_bbox.append(lab["id"])
+                continue
+            labels.append({
+                "id": lab["id"], "object": lab.get("object"),
+                "old_box": bbox,
+                "background": lab.get("background", {"kind": "auto"}),
+                "text": [], "action": "remove",
+            })
+            continue
         if not rows:
             continue
-        bbox = lab.get("bbox")
         if bbox is None:
             missing_bbox.append(lab["id"])
             continue
         est = max(1, len(rows))
         bh = bbox[3] - bbox[1]
-        size_px = lab.get("size_px") or max(
+        size_px = lab.get("size_px") or typography.get("fixed_size_px") or max(
             typography["min_size_px"],
             int(round(bh * typography["size_ratio"] / est)))
         min_size = lab.get("min_size_px") or max(
@@ -133,7 +144,7 @@ def build_render_plan(plan, fonts_block, typography, work):
             "group": lab.get("group"),
             "align": lab.get("align") or typography.get("align", "center"),
             "valign": typography.get("valign", "center"),
-            "color": lab.get("color") or "auto",
+            "color": lab.get("color") or typography.get("default_color") or "auto",
             "rotation_deg": lab.get("rotation_deg", 0),
             "padding_px": typography.get("padding_px", 3),
         })
@@ -195,6 +206,45 @@ def main(argv=None):
         "size_ratio": 0.62, "min_size_ratio": 0.30, "min_size_px": 9,
         "grow_steps": [0.0, 0.15, 0.30, 0.45], "padding_px": 3}
 
+    def apply_font_rules(typo, rules):
+        """Honor organizer font_rules.json keys we recognize; record the rest."""
+        if not isinstance(rules, dict):
+            return typo, []
+        ignored = []
+        family = rules.get("family") or rules.get("font_family") \
+            or rules.get("font") or rules.get("latin_family")
+        cjk_family = rules.get("cjk_family") or rules.get("zh_family")
+        for key, value in rules.items():
+            k = str(key).lower()
+            if k in ("family", "font_family", "font", "latin_family",
+                     "cjk_family", "zh_family"):
+                continue
+            if k in ("size", "size_px", "font_size", "font_size_px") \
+                    and isinstance(value, (int, float)):
+                typo["fixed_size_px"] = int(value)
+            elif k in ("min_size", "min_size_px", "minimum_size") \
+                    and isinstance(value, (int, float)):
+                typo["min_size_px"] = max(typo.get("min_size_px", 9), int(value))
+            elif k in ("size_ratio",) and isinstance(value, (int, float)):
+                typo["size_ratio"] = float(value)
+            elif k in ("color", "text_color", "ink") and isinstance(value, str):
+                typo["default_color"] = value
+            elif k in ("bilingual_order", "language_order") \
+                    and isinstance(value, list):
+                typo["bilingual_order"] = value
+            elif k in ("line_height", "line_height_ratio") \
+                    and isinstance(value, (int, float)):
+                typo["line_height_ratio"] = float(value)
+            elif k in ("align", "alignment") and value in ("left", "center", "right"):
+                typo["align"] = value
+            else:
+                ignored.append(key)
+        return typo, ignored, family, cjk_family
+
+    _font_family_pref = None
+    _cjk_family_pref = None
+    _font_rules_ignored = []
+
     # ---- prepare ----------------------------------------------------------
     def do_prepare():
         try:
@@ -217,6 +267,21 @@ def main(argv=None):
 
     code, _ = phase("prepare", do_prepare)
     plan = load_json(work / "case_plan.json") if (work / "case_plan.json").exists() else None
+    if plan is not None and plan.get("font_rules"):
+        typography, _font_rules_ignored, _font_family_pref, _cjk_family_pref = \
+            apply_font_rules(typography, plan["font_rules"])
+        if _font_rules_ignored:
+            plan["warnings"].append(
+                "font_rules keys not auto-applied: %s" % ",".join(
+                    map(str, _font_rules_ignored)))
+            write_json(work / "case_plan.json", plan)
+        if plan.get("capability_scope") is not None:
+            scope = plan["capability_scope"]
+            if isinstance(scope, dict) and scope.get("constraints"):
+                plan["warnings"].append(
+                    "capability_scope constraints present; agent must honor: %s"
+                    % ",".join(map(str, scope["constraints"])))
+                write_json(work / "case_plan.json", plan)
     if code == 1 or plan is None:
         manifest["failures"].append("prepare_failed")
         write_json(work / "run_summary.json", manifest)
@@ -239,9 +304,14 @@ def main(argv=None):
         fonts_report = {}
         def do_fonts():
             import find_fonts
-            sys.argv = ["find_fonts", "--sample", sample or "Temperature 37 °C"]
-            rc = find_fonts.main(["--sample", sample or "Temperature 37 °C",
-                                  "-o", str(work / "fonts_report.json")])
+            argv = ["--sample", sample or "Temperature 37 °C",
+                    "-o", str(work / "fonts_report.json")]
+            if _font_family_pref:
+                argv += ["--latin", str(_font_family_pref) + ",DejaVu Sans,Arial"]
+            if _cjk_family_pref:
+                argv += ["--cjk", str(_cjk_family_pref)
+                          + ",Noto Sans CJK SC,Microsoft YaHei"]
+            rc = find_fonts.main(argv)
             fonts_report.update(load_json(work / "fonts_report.json"))
             return (0 if fonts_report.get("picked") else 2), \
                 "picked: %s" % ",".join(fonts_report.get("picked", {}))

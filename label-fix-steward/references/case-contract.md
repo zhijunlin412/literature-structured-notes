@@ -44,6 +44,7 @@ case.json 无标签列表时，从 task.md 的 Markdown 表格提取列
 | 形状 | 处理 |
 |---|---|
 | `{字段: 中文描述}` | 字段名照抄进 result.json；值按名字语义填充（image 类→figure 路径，label_check 类→核对文件，status/notes/language/typography 类推定）；认不得的写 `null` + `unfilled_fields` |
+| `{字段: {type, required, value}}`（organizer-local-v1） | `value` 为文件名时自动物化，`required: true` 记入 required_fields；字段名照抄 |
 | `{fields: {...}}` / `{properties: {...}}` / `{outputs: {...}}` | 同上 |
 | `["image","labels","case_id","status"]` 列表 | 含扩展名的条目按文件物化（`.png→figure` 复制、`.json→labels_check` 复制），其余进字段 |
 | `{required: [...]}` / `{required_files: [...]}` | 文件物化到 /app/output，缺件记 `missing_required_paths` |
@@ -51,6 +52,14 @@ case.json 无标签列表时，从 task.md 的 Markdown 表格提取列
 
 status 枚举从契约描述中嗅探（success/completed/ok/pass/error/failed），嗅不到用
 `success|partial|failed`；内部状态只有 `ok/partial/fail` 三档，与核对结果联动。
+
+## 4b. organizer-local-v1 边车文件（/input 下与 case.json 同目录）
+
+| 文件 | 处理 |
+|---|---|
+| `capability_scope.json` | 读入 plan；`constraints` 写入 warnings，运行时须逐条遵守 |
+| `font_rules.json` | 自动应用：family/字号/最小字号/颜色/双语顺序/行高/对齐；不认识的键记录到 warnings（不静默丢弃） |
+| `terms.json` | 解析为词表（dict/list 均可）；标签缺 zh/en 目标时按 old/en 文本匹配回填，只回填词表已有条目，绝不自创 |
 
 ## 5. 保底 result.json（契约完全缺失时）
 

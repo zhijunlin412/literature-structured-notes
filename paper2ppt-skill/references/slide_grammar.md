@@ -17,6 +17,30 @@ compressed. Standard arc for a full deck (max_slides > 5):
 Short decks (≤ 5 slides) still need `title` + at least two substantive roles. Adapt-mode
 decks keep the existing arc and edit surgically.
 
+**Structural roles** (no paper evidence required): `toc` (only for decks > 8 slides),
+`section` (divider with large numeral, for decks > 10 slides), `closing`/`thanks`
+(final slide), `references`. Every deck should end with `conclusion` or `closing`.
+
+## 1b. Design system (what the builder renders)
+
+- **Cover/closing**: full-width accent band, kicker (paper citation), white bold
+  assertion headline, thin accent rule, audience · duration line. Headline font drops
+  30 → 26 → 22 pt with length; `normAutofit` is set as a safety net.
+- **Content slides**: accent title tab (rounded, auto-sized; two-line at 17 pt for long
+  headlines) + thin tint rule + gray page number `n / N`. Content starts below the rule.
+- **Body**: accent bullet markers; level-2 dashes; conclusions and TOCs render as
+  numbered items (`01`–`NN`) with accent numerals.
+- **Tables**: accent header row with white bold text, alternating tint bands, highlight
+  row in stronger tint, thin tint borders. Always mark the excerpt source in `note`.
+- **Figures**: white card with light border behind the image; `paper_ref` in accent
+  bold above a gray caption line.
+- **Palette**: single accent taken from the template theme's `accent1` (default
+  institutional blue `#1F4E79`), tints derived by blending; dark `#1A1A1A` body text,
+  `#595959` captions. Full slide furniture (band/tab/dividers) applies only when the
+  builder generated the default template; on an organizer template the master look is
+  preserved and only content-level styling (tables, captions, bullets, numbering)
+  applies.
+
 ## 2. One slide, one claim
 
 - `headline` states the slide's claim as a sentence with content: "Block pruning matches

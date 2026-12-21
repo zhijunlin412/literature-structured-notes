@@ -209,10 +209,10 @@ def build_preflight(req: dict, measured: dict, target: Path,
                 minimum is not None and minimum >= req["min_line_width_pt"] - 1e-9,
             )
 
-        # dpi（仅当 PDF 内嵌位图时必检）
+        # dpi（PDF/EPS 内嵌位图时必检：位图有效分辨率不低于要求）
         images = measured.get("images") or []
         real_images = [im for im in images if im.get("width_px")]
-        if fmt == "PDF" and real_images:
+        if real_images:
             effective = []
             for im in real_images:
                 for key in ("effective_dpi_x", "effective_dpi_y"):

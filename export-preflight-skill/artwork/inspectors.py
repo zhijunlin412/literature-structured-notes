@@ -72,6 +72,14 @@ def inspect_tiff(path: Path) -> dict:
         return measured
 
     measured["readable"] = bool(measured["signature_valid"] and measured["pil_format"] == "TIFF")
+    measured["page_count"] = measured.get("n_frames", 1)
+    try:
+        extrema = img.getextrema()
+        if not isinstance(extrema[0], tuple):
+            extrema = (extrema,)
+        measured["nonblank"] = any(lo != hi for lo, hi in extrema)
+    except Exception:
+        measured["nonblank"] = None
     measured["compression"] = _COMPRESSION_TAGS.get(
         measured["compression_tag"], f"tag_{measured['compression_tag']}"
     )
@@ -114,10 +122,15 @@ def _pdf_fitz(path: Path) -> dict:
         measured["page_size_pt"] = [_round(rect.width, 3), _round(rect.height, 3)]
         measured["readable"] = True
 
-        # 渲染冒烟测试：证明文件可以被正常渲染
+        # 渲染冒烟测试：证明文件可以被正常渲染且非空白
         try:
             pix = page.get_pixmap(dpi=36)
             measured["render_ok"] = bool(pix.width > 0 and pix.height > 0)
+            samples = pix.samples
+            if samples:
+                measured["render_nonblank"] = samples.count(samples[0]) != len(samples)
+            else:
+                measured["render_nonblank"] = None
         except Exception as exc:
             measured["render_ok"] = False
             measured["errors"].append(f"渲染失败: {type(exc).__name__}: {exc}")
@@ -176,6 +189,45 @@ def _pdf_fitz(path: Path) -> dict:
         except Exception:
             text = ""
         measured["extractable_text_chars"] = len(text.strip())
+
+        # 文本块交叠（span 级 bbox，交叠面积/较小框 > 0.15 计为冲突对）
+        try:
+            spans = []
+            data = page.get_text("dict")
+            for block in data.get("blocks", []):
+                for line in block.get("lines", []) or []:
+                    for span in line.get("spans", []) or []:
+                        content = str(span.get("text") or "").strip()
+                        if not content:
+                            continue
+                        x0, y0, x1, y1 = (float(v) for v in span.get("bbox", (0, 0, 0, 0)))
+                        if x1 > x0 and y1 > y0:
+                            spans.append((content, (x0, y0, x1, y1)))
+            overlap = {"checked_spans": len(spans), "max_ratio": 0.0, "pair_count": 0, "pairs": []}
+            for i in range(len(spans)):
+                for j in range(i + 1, len(spans)):
+                    (ta, ba), (tb, bb) = spans[i], spans[j]
+                    iw = min(ba[2], bb[2]) - max(ba[0], bb[0])
+                    ih = min(ba[3], bb[3]) - max(ba[1], bb[1])
+                    if iw <= 0 or ih <= 0:
+                        continue
+                    inter = iw * ih
+                    smaller = min((ba[2] - ba[0]) * (ba[3] - ba[1]),
+                                  (bb[2] - bb[0]) * (bb[3] - bb[1]))
+                    if smaller <= 0:
+                        continue
+                    ratio = inter / smaller
+                    if ratio > overlap["max_ratio"]:
+                        overlap["max_ratio"] = ratio
+                    if ratio > 0.15:
+                        overlap["pair_count"] += 1
+                        if len(overlap["pairs"]) < 10:
+                            overlap["pairs"].append({
+                                "texts": [ta[:30], tb[:30]], "ratio": round(ratio, 4)})
+            overlap["max_ratio"] = _round(overlap["max_ratio"], 4)
+            measured["label_overlap"] = overlap
+        except Exception as exc:
+            measured["errors"].append(f"文本交叠分析失败: {type(exc).__name__}: {exc}")
 
         # 内嵌位图与有效分辨率
         images = []
@@ -530,7 +582,15 @@ def _content_stream_metrics(content: str) -> dict:
 
 def inspect_pdf(path: Path) -> dict:
     if fitz is not None:
-        return _pdf_fitz(path)
+        try:
+            return _pdf_fitz(path)
+        except Exception as exc:
+            # PyMuPDF 版本差异不得让整个量测崩溃：降级到标准库解析器并如实记录
+            fallback = _pdf_stdlib(path)
+            fallback.setdefault("errors", []).append(
+                f"PyMuPDF 引擎异常，已降级: {type(exc).__name__}: {exc}")
+            fallback["engine"] = f"stdlib (fitz failed: {type(exc).__name__})"
+            return fallback
     return _pdf_stdlib(path)
 
 

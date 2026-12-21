@@ -34,9 +34,13 @@ def main(argv=None) -> int:
             file=sys.stderr,
         )
         return 2
+    req_arg, script_arg, out_arg = argv
+    # 容错：前两个参数顺序颠倒时按扩展名互换（.json 为要求，.py 为脚本）
+    if req_arg.lower().endswith(".py") and script_arg.lower().endswith(".json"):
+        req_arg, script_arg = script_arg, req_arg
     from artwork.pipeline import run_export
 
-    return run_export(argv[0], argv[1], argv[2])
+    return run_export(req_arg, script_arg, out_arg)
 
 
 if __name__ == "__main__":

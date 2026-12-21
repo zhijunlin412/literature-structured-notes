@@ -439,16 +439,24 @@ def _pdf_stdlib(path: Path) -> dict:
 
 
 def _xobject_image_map(objects: dict) -> dict:
-    """资源名(/Im0) -> 图像对象信息（像素尺寸、SMask）。"""
+    """资源名(/Im0) -> 图像对象信息（像素尺寸、SMask）。支持内联与间接资源字典。"""
     name_to_xref = {}
+
+    def harvest(block: bytes):
+        for entry in re.finditer(
+            rb"/([A-Za-z0-9_.\-]+)\s+(\d+)\s+\d+\s+R", block
+        ):
+            name_to_xref[entry.group(1).decode()] = int(entry.group(2))
+
     for body in objects.values():
         for match in re.finditer(
             rb"/XObject\s*<<((?:[^<>]|<[^<>]*>)*)>>", body, re.DOTALL
         ):
-            for entry in re.finditer(
-                rb"/([A-Za-z0-9_.\-]+)\s+(\d+)\s+\d+\s+R", match.group(1)
-            ):
-                name_to_xref[entry.group(1).decode()] = int(entry.group(2))
+            harvest(match.group(1))
+        for match in re.finditer(rb"/XObject\s+(\d+)\s+\d+\s+R", body):
+            ref = objects.get(int(match.group(1)))
+            if ref is not None:
+                harvest(ref)
     result = {}
     for name, xref in name_to_xref.items():
         body = objects.get(xref)
@@ -647,8 +655,28 @@ def inspect_eps(path: Path) -> dict:
         })
     measured["font_records"] = font_records
     measured["extractable_text_chars"] = show_ops
-    measured["images"] = [{"colorimage_ops": len(re.findall(r"\bcolorimage\b", text))}] \
-        if re.search(r"\bcolorimage\b|\bimage\b", text) else []
+    # 内嵌位图：<sx> <sy> scale + <w> <h> 8 [ ... ] colorimage → 有效 dpi
+    images = []
+    for imatch in re.finditer(
+        rf"({_EPS_NUM})\s+({_EPS_NUM})\s+scale\s*\n"
+        rf"(?:/DataString\s+\d+\s+string\s+def\s*\n)?"
+        rf"(\d+)\s+(\d+)\s+8\s+\[",
+        text,
+    ):
+        scale_x, scale_y = float(imatch.group(1)), float(imatch.group(2))
+        width_px, height_px = int(imatch.group(3)), int(imatch.group(4))
+        record = {
+            "width_px": width_px, "height_px": height_px,
+            "bbox_pt": [_round(scale_x, 3), _round(scale_y, 3)],
+        }
+        if scale_x > 0:
+            record["effective_dpi_x"] = _round(width_px / (scale_x / 72.0), 1)
+        if scale_y > 0:
+            record["effective_dpi_y"] = _round(height_px / (scale_y / 72.0), 1)
+        images.append(record)
+    if not images and re.search(r"\bcolorimage\b|\bimage\b", text):
+        images = [{"colorimage_ops": len(re.findall(r"\bcolorimage\b", text))}]
+    measured["images"] = images
     measured["transparency"] = {
         "present": bool(re.search(r"setopacityalpha|/SMask|setblendmode", text)),
         "smask": 0, "ca": [], "blend_mode": [], "transparency_group": 0,

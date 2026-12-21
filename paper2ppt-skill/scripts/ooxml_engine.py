@@ -1184,7 +1184,17 @@ def build_from_plan(plan_path, template_spec_path, out_pptx, work_dir,
                         "body on slide %s reduced to %dpt (%d chars > capacity %d)"
                         % (sp_plan.get("slide_number"), bsz // 100,
                            total_chars, eff_cap))
-                body_sp = _ph_sp(ids.next(), "Content", "body", 1, empty_text=False)
+                # reserve space for siblings: explicit narrowed/shortened body box
+                bbox = None
+                cbx, cby, cbcx, cbcy = content_box(lay)
+                if has_fig and has_tbl:
+                    bbox = (cbx, cby, int(cbcx * 0.50), int(cbcy * 0.55))
+                elif has_fig:
+                    bbox = (cbx, cby, int(cbcx * 0.50), cbcy)
+                elif has_tbl:
+                    bbox = (cbx, cby, cbcx, int(cbcy * 0.42))
+                body_sp = _ph_sp(ids.next(), "Content", "body", 1, box=bbox,
+                                 empty_text=False)
                 _fill_text_ph(body_sp, paras, lang, bsz, latin_font, ea_font)
                 tree.append(body_sp)
             images = []

@@ -88,3 +88,30 @@ def make_figure_bars():
     ax.set_ylabel("count")
     ax.set_title("grouped assay")
     return fig
+
+
+def make_figure_polluted():
+    """模拟任务书警告的真实污染脚本：import 时改 savefig rcParams。
+
+    savefig.bbox='tight'（保存时自动裁边）+ pdf.fonttype=3（Type 3 字体）
+    + savefig.dpi=72 + savefig.transparent=True——导出层必须全部中和，
+    否则物理尺寸/字体/透明度必挂。另含长 y 轴标题考验版面内缩。
+    """
+    import matplotlib.pyplot as plt
+
+    plt.rcParams["savefig.bbox"] = "tight"
+    plt.rcParams["savefig.dpi"] = 72
+    plt.rcParams["savefig.transparent"] = True
+    plt.rcParams["pdf.fonttype"] = 3
+    plt.rcParams["ps.fonttype"] = 3
+
+    x = np.linspace(0, 10, 50)
+    fig, ax = plt.subplots(figsize=(6.8, 4.4))
+    ax.plot(x, np.sinc(x - 5), lw=0.4, label="sinc")
+    ax.grid(True, lw=0.25)
+    ax.set_xlabel("detuning (Hz)")
+    ax.set_ylabel("normalized transmission coefficient through the cavity")
+    ax.set_title("polluted rcParams case")
+    ax.legend()
+    fig.tight_layout()
+    return fig

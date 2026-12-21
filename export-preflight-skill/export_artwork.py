@@ -22,8 +22,21 @@ import sys
 
 # 评测器以任意工作目录调用本脚本；把脚本所在目录加入模块搜索路径。
 _HERE = os.path.dirname(os.path.abspath(__file__))
-if _HERE not in sys.path:
-    sys.path.insert(0, _HERE)
+if os.path.isdir(os.path.join(_HERE, "artwork")):
+    if _HERE not in sys.path:
+        sys.path.insert(0, _HERE)
+else:
+    # 兼容“脚本被单独复制到案例目录运行”的情形：在约定位置寻找 artwork/ 包
+    for _cand in (
+        os.getcwd(), os.path.join(_HERE, os.pardir),
+        "/app/submission", "/app/skills", "/skills", "/input",
+    ):
+        try:
+            if os.path.isdir(os.path.join(_cand, "artwork")) and _cand not in sys.path:
+                sys.path.insert(0, _cand)
+                break
+        except Exception:
+            continue
 
 
 def main(argv=None) -> int:

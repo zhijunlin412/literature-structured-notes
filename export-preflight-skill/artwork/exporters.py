@@ -47,12 +47,15 @@ def save_tiff(fig, target: Path, req, ops) -> None:
     _quantize_pixels(fig, dpi, ops)
     facecolor = savefig_facecolor(fig, req["transparency_allowed"])
     buffer = BytesIO()
-    fig.savefig(
-        buffer, format="png", dpi=dpi,
-        facecolor=facecolor, edgecolor="none",
-        transparent=False,
-        bbox_inches=None, pad_inches=0,
-    )
+    rc = {"savefig.bbox": "standard", "savefig.transparent": False,
+          "savefig.dpi": "figure"}
+    with matplotlib.rc_context(rc=rc):
+        fig.savefig(
+            buffer, format="png", dpi=dpi,
+            facecolor=facecolor, edgecolor="none",
+            transparent=False,
+            bbox_inches=None, pad_inches=0,
+        )
     buffer.seek(0)
     with Image.open(buffer) as rendered:
         rendered.load()
@@ -96,6 +99,10 @@ _VECTOR_RC_BASE = {
     "ps.useafm": False,
     "text.usetex": False,
     "svg.fonttype": "path",
+    # 作图脚本可能在 import 时污染 savefig.*，导出必须按契约口径而非脚本口径
+    "savefig.bbox": "standard",
+    "savefig.transparent": False,
+    "savefig.dpi": "figure",
 }
 
 

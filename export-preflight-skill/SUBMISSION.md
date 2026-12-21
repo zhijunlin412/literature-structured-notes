@@ -47,15 +47,16 @@
   端到端运行：示例A（TIFF 85mm/RGB/600dpi/LZW/透明度拼合）与示例B（PDF 89mm/
   embed/0.5pt）均 all_pass=true；TIFF 经 Pillow 独立复核（模式 RGB、压缩标签 5、
   dpi 标签 600、85.005×55.795 mm）。
-- **自建边界套件 13/13 通过**：6 个合成作图脚本（细线+误差棒+标记、半透明、
-  imshow 位图、多行/旋转/数学式、柱图、rcParams 污染脚本）× 13 个要求组合，
-  真实子进程端到端：TIFF RGB/CMYK/Grayscale（300/600/1200dpi）、PDF embed/
-  outline/位图 dpi/透明度许可/细线强制抬升、EPS embed/outline、高度上限冲突
-  （按预期 width_mm 如实失败）、以及**import 时污染 `savefig.bbox='tight'`/
-  `fonttype=3`/`savefig.transparent` 的脚本**（任务书明确警告的真实坑，两例
-  均正确中和并全过）。独立复核：Pillow 重开 TIFF 验模式/dpi/压缩/毫米；解压
-  PDF 内容流验文本操作与线宽分布 {0,0.5,1.0}；EPS 文本扫描验 setlinewidth
-  与无 selectfont。
+- **自建边界套件 15/15 通过**：6 个合成作图脚本（细线+误差棒+标记、半透明、
+  imshow 位图、多行/旋转/数学式、柱图、rcParams 污染脚本、CJK 缺字脚本）× 15
+  个要求组合，真实子进程端到端：TIFF RGB/CMYK/Grayscale（300/600/1200dpi）、
+  PDF embed/outline/位图 dpi/透明度许可/细线强制抬升、EPS embed/outline/
+  **EPS 位图有效 dpi 实测**、高度上限冲突（按预期 width_mm 如实失败）、
+  **import 时污染 `savefig.bbox='tight'`/`fonttype=3`/`savefig.transparent`
+  的脚本**（任务书明确警告的真实坑，两例均正确中和并全过）、**CJK 缺字回退**
+  （3 处文字改到覆盖字体，0 残留）。独立复核：Pillow 重开 TIFF 验模式/dpi/
+  压缩/毫米；解压 PDF 内容流验文本操作与线宽分布 {0,0.5,1.0}；EPS 文本扫描
+  验 setlinewidth 与无 selectfont。
 - **版面完整性**：官方示例在 85–89mm 单栏宽度下出现 ylabel/刻度越界，管线
   自动执行平移居中+Axes 内缩+字号缩小后全部纳入画布（画布物理尺寸不变，
   科学数据不变）；交叠分析对刻度标签与旋转文本做了口径限定，避免误报。

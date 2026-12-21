@@ -60,14 +60,18 @@ overrides.json；字体或背景不满足时按 references/edit-prompt.md 调模
 
 | 验证 | 命令 | 结果 |
 |---|---|---|
-| 端到端自测 | `python scripts/selftest.py` | **26/26 断言通过**：A 英文三缺陷（错字/上标/下标）rc=0、核对全过、掩膜外 0 像素、符号逐码位一致；B 中英双语+长标签自动扩边换行、双语行序与语言集合正确、契约别名物化；C 对角渐变底四角插值擦字无痕、科学计数法上标精确；E 标签仅从 task.md 表格提取成功；F 无 bbox 案例经 overrides 定位成功 |
+| 端到端自测 | `python scripts/selftest.py` | **31/31 断言通过**：A 英文三缺陷（错字/上标/下标）rc=0、核对全过、掩膜外 0 像素、符号逐码位一致；B 中英双语+长标签自动扩边换行、双语行序与语言集合正确、契约别名物化；C 对角渐变底四角插值擦字无痕、科学计数法上标精确；E 标签仅从 task.md 表格提取成功；F 无 bbox 案例经 overrides 定位成功；G 真实 organizer-local-v1 结构（契约 `{type,required,value}` 形状、capability_scope/font_rules/terms 边车文件、删除标签、词表回填中文）全过 |
 | 负例不谎报 | 同上 D1–D3 | 双语缺英文 → status=partial 且 limitations 记录缺项；重复 label_id → 硬失败；框过小放不下 → partial 且仍交付合法 result.json |
-| 契约三类形状 | A/B/E 内置 | `{字段:描述}`、`{required_files,fields}`、列表+文件名别名均被满足，unfilled_fields 为空 |
+| 契约四类形状 | A/B/E/G 内置 | `{字段:描述}`、`{required_files,fields}`、列表+文件名别名、`{type,required,value}`（organizer-local-v1）均被满足，unfilled_fields 为空 |
+| 删除标签 | G 内置 | task.md 明示删除的旧标注被识别为 action=remove：只擦除不写字，labels_check 记 `removed: true`；不误伤同名无删除指令的标签（task.md 上下文定位窗口） |
+| 词表回填 | G 内置 | terms.json（dict/list 两形）按 old/en 文本匹配回填缺失 zh/en 目标；词表没有的不自创，仍走 partial |
+| 字体规则 | G 内置 | font_rules.json 的 family/字号/颜色等自动接管排版参数；不认识的键写入 warnings 不静默丢弃 |
 | 字体覆盖 | 自测实际执行 | find_fonts 在 366 个字体面中选出覆盖全部目标码位的 latin/cjk 字体；缺字形时报具体 U+XXXX |
 | 视觉目检 | read_image 逐张查看 A/B/C 成图 | 双语两行顺序正确、符号（µ/×/⁻⁵/₂）正确、渐变补底不可见、轴/曲线/数据点/图例无漂移 |
 
 **仍有限制。** ① 位图输入无 OCR：文字准确靠「渲染自批准文本 + 行重建断言」的构造性保证，
-模型改图路径（--figure）的文字级检查为 coarse。② 官方 4 案例未在本机复跑（数据集需设备授权），
-真实 case.json 方言以平台 /input 为准，prepare_case 的容忍表覆盖公开调研到的全部写法。
+模型改图路径（--figure）的文字级检查为 coarse。② 官方 4 案例的 task.md 与原图不在公开数据集中
+（仅 case.json 可下载），真实标签方言以平台 /input 为准；本包对 case.json 的真实结构
+（organizer-local-v1 契约与边车文件）已按下载件逐项适配并用合成探针验证。
 ③ 运行环境若无 CJK 字体且案例要求中文，需走模型路径。④ 穿过旧字的细网格线/纹理底
 确定性擦除可能留痕，需模型补片。⑤ 旋转标签与多面板密集排版仅小样本验证。

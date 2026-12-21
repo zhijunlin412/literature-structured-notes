@@ -16,6 +16,7 @@ from matplotlib.colors import to_rgba, to_rgba_array
 from matplotlib.image import AxesImage
 from matplotlib.lines import Line2D
 from matplotlib.patches import Patch
+from matplotlib.text import Text
 
 
 # ---------------------------------------------------------------- 尺寸
@@ -293,3 +294,267 @@ def outlined_text():
                 cls.draw_text = original
             except Exception:
                 pass
+
+
+# ---------------------------------------------------------------- 版面完整性
+
+def _text_bboxes(fig):
+    """返回 [(text_artist, bbox_display_px, is_tick_label)]；clip_on 的文字取裁剪后的可见范围。
+
+    触发一次 Agg 绘制以拿到真实渲染器；字号/位置即最终导出几何，
+    PDF/EPS 与此布局一致（矢量导出不改相对排布），TIFF 即该布局的栅格化。
+    """
+    fig.canvas.draw()
+    renderer = fig.canvas.get_renderer()
+    tick_labels = set()
+    for ax in fig.axes:
+        try:
+            tick_labels.update(id(t) for t in ax.get_xticklabels())
+            tick_labels.update(id(t) for t in ax.get_yticklabels())
+            for axis in (ax.xaxis, ax.yaxis):
+                tick_labels.update(id(t) for t in axis.get_minorticklabels())
+        except Exception:
+            continue
+    records = []
+    for text in fig.findobj(Text):
+        try:
+            if not text.get_visible() or not str(text.get_text()).strip():
+                continue
+            bbox = text.get_window_extent(renderer=renderer)
+        except Exception:
+            continue
+        if bbox.width <= 0 or bbox.height <= 0:
+            continue  # 被完全裁掉的文字没有可见范围
+        records.append((text, bbox, id(text) in tick_labels))
+    return records
+
+
+def analyze_layout(fig, overlap_threshold: float = 0.15) -> dict:
+    """版面完整性实测：文字是否越出画布、标签两两交叠比（交叠/较小框）。
+
+    交叠分析只针对标签类文字（轴标题、图题、图例、注释、图级文字）；
+    刻度标签之间在角落的轻微交叠属于常规排版，不计入交叠对，但仍参与
+    越界（裁切）检查。返回 dict，供自动修正与预检引用；不修改图稿。
+    """
+    width_px, height_px = (float(v) for v in fig.canvas.get_width_height())
+    records = _text_bboxes(fig)
+    overflow = []
+    union = None
+    for text, bbox, _is_tick in records:
+        outside = (
+            bbox.x0 < -0.5 or bbox.y0 < -0.5
+            or bbox.x1 > width_px + 0.5 or bbox.y1 > height_px + 0.5
+        )
+        if outside:
+            overflow.append(str(text.get_text())[:40])
+        union = bbox if union is None else union.union([union, bbox])
+    labels = [(t, b) for (t, b, is_tick) in records if not is_tick]
+    pairs = []
+    max_ratio = 0.0
+    for i in range(len(labels)):
+        for j in range(i + 1, len(labels)):
+            (ta, ba), (tb, bb) = labels[i], labels[j]
+            inter_w = min(ba.x1, bb.x1) - max(ba.x0, bb.x0)
+            inter_h = min(ba.y1, bb.y1) - max(ba.y0, bb.y0)
+            if inter_w <= 0 or inter_h <= 0:
+                continue
+            inter = inter_w * inter_h
+            smaller = min(ba.width * ba.height, bb.width * bb.height)
+            if smaller <= 0:
+                continue
+            ratio = inter / smaller
+            if ratio > max_ratio:
+                max_ratio = ratio
+            if ratio > overlap_threshold:
+                pairs.append({
+                    "texts": [str(ta.get_text())[:30], str(tb.get_text())[:30]],
+                    "ratio": round(ratio, 4),
+                })
+    return {
+        "text_count": len(records),
+        "canvas_px": [width_px, height_px],
+        "text_union_px": (
+            [round(union.x0, 1), round(union.y0, 1), round(union.x1, 1), round(union.y1, 1)]
+            if union is not None else None
+        ),
+        "overflow_texts": overflow,
+        "overflow_count": len(overflow),
+        "overlap_max_ratio": round(max_ratio, 4),
+        "overlap_threshold": overlap_threshold,
+        "overlap_pairs": pairs[:10],
+        "overlap_pair_count": len(pairs),
+        "measurement_basis": (
+            "matplotlib 渲染器对源图稿的版面实测；矢量导出与该布局一致，"
+            "栅格导出为该布局的像素化"
+        ),
+    }
+
+
+def recenter_axes_for_clearance(fig, layout: dict, ops) -> dict:
+    """文字块整体偏移时平移所有 Axes 使其居中（不改变尺寸与字号）。
+
+    图级文字（suptitle 等 fig.texts）按同一位移移动。返回新的版面分析。
+    """
+    if not layout.get("overflow_count"):
+        return layout
+    union = layout.get("text_union_px")
+    canvas = layout.get("canvas_px")
+    if not union or not canvas:
+        return layout
+    width_px, height_px = canvas
+    dx_px = width_px / 2.0 - (union[0] + union[2]) / 2.0
+    dy_px = height_px / 2.0 - (union[1] + union[3]) / 2.0
+    if abs(dx_px) < 0.75 and abs(dy_px) < 0.75:
+        return layout
+    dx = dx_px / width_px
+    dy = dy_px / height_px
+    for ax in fig.axes:
+        try:
+            pos = ax.get_position()
+            ax.set_position([pos.x0 + dx, pos.y0 + dy, pos.width, pos.height])
+        except Exception:
+            continue
+    for text in fig.texts:
+        try:
+            x, y = text.get_position()
+            text.set_position((x + dx, y + dy))
+        except Exception:
+            continue
+    ops.append({
+        "operation": "recenter_axes_for_text_clearance",
+        "shift_fraction": [round(dx, 6), round(dy, 6)],
+        "reason": "文字块整体偏离画布中心，平移 Axes 使文字块居中",
+        "canvas_size_unchanged": True,
+        "scientific_data_modified": False,
+    })
+    return analyze_layout(fig)
+
+
+def fit_layout(fig, layout: dict, ops, axes_floor: float = 0.5,
+               font_floor: float = 0.5, rounds: int = 3) -> dict:
+    """把越界文字纳入画布的组合修正：平移居中 ⇄ 内缩 Axes ⇄ 缩字号。
+
+    交替执行是因为三者互相影响（缩 Axes 后文字相对变大，缩字号后
+    又出现内缩空间）。到下限仍越界则停止，label_clearance 检查将如实
+    失败。返回最终版面分析。
+    """
+    current = layout
+    for _ in range(rounds):
+        if not current.get("overflow_count"):
+            break
+        current = recenter_axes_for_clearance(fig, current, ops)
+        current = shrink_axes_for_clearance(fig, current, ops, floor=axes_floor)
+        if not current.get("overflow_count"):
+            break
+        current = shrink_fonts_for_clearance(fig, current, ops, floor=font_floor)
+        current = recenter_axes_for_clearance(fig, current, ops)
+    return current
+
+
+def shrink_axes_for_clearance(fig, layout: dict, ops, floor: float = 0.65,
+                              max_iter: int = 6) -> dict:
+    """文字越出画布时把各 Axes 等比内缩（画布物理尺寸不变，字号不变）。
+
+    字号不随 Axes 缩放，单次估计偏乐观，故按实测结果迭代，直到文字全部
+    进入画布或触及缩放下限；到下限仍越界则停止并如实留在检查结果里。
+    返回最终版面分析。
+    """
+    if not layout.get("overflow_count"):
+        return layout
+    axes_list = [ax for ax in fig.axes]
+    if not axes_list:
+        return layout
+    total_scale = 1.0
+    current = layout
+    for _ in range(max_iter):
+        union = current.get("text_union_px")
+        canvas = current.get("canvas_px")
+        if not current.get("overflow_count") or not union or not canvas:
+            break
+        width_px, height_px = canvas
+        span_x = max(union[2] - union[0], 1.0)
+        span_y = max(union[3] - union[1], 1.0)
+        margin = 2.0
+        scale = min((width_px - 2 * margin) / span_x,
+                    (height_px - 2 * margin) / span_y, 1.0)
+        if total_scale * scale < floor:
+            scale = floor / total_scale
+        if scale >= 0.999:
+            break
+        for ax in axes_list:
+            try:
+                pos = ax.get_position()
+                ax.set_position([
+                    0.5 + (pos.x0 - 0.5) * scale,
+                    0.5 + (pos.y0 - 0.5) * scale,
+                    pos.width * scale,
+                    pos.height * scale,
+                ])
+            except Exception:
+                continue
+        total_scale *= scale
+        current = analyze_layout(fig)
+        if total_scale <= floor + 1e-9 and current.get("overflow_count"):
+            break
+    if total_scale < 0.999:
+        ops.append({
+            "operation": "shrink_axes_for_text_clearance",
+            "scale": round(total_scale, 6),
+            "reason": "文字越出画布，等比内缩 Axes 以纳入画布",
+            "remaining_overflow": current.get("overflow_count", 0),
+            "canvas_size_unchanged": True,
+            "scientific_data_modified": False,
+        })
+    return current
+
+
+def shrink_fonts_for_clearance(fig, layout: dict, ops, floor: float = 0.72,
+                               max_iter: int = 14) -> dict:
+    """Axes 内缩仍越界时按比例缩小全部文字字号（任务允许“字号适当缩小”）。
+
+    每轮按文字块总跨度与可用画布的比例缩字号并重排，直到全部进入画布
+    或到下限；到下限仍越界则停止并如实留在检查结果里。返回最终版面分析。
+    """
+    current = layout
+    total = 1.0
+    for _ in range(max_iter):
+        if not current.get("overflow_count"):
+            break
+        union = current.get("text_union_px")
+        canvas = current.get("canvas_px")
+        if not union or not canvas:
+            break
+        width_px, height_px = canvas
+        span_x = max(union[2] - union[0], 1.0)
+        span_y = max(union[3] - union[1], 1.0)
+        margin = 2.0
+        factor = min((width_px - 2 * margin) / span_x,
+                     (height_px - 2 * margin) / span_y, 1.0)
+        if factor >= 0.9995:
+            break
+        if total * factor < floor:
+            factor = floor / total
+        changed = False
+        for text in fig.findobj(Text):
+            try:
+                size = float(text.get_fontsize())
+                text.set_fontsize(size * factor)
+                changed = True
+            except Exception:
+                continue
+        if not changed:
+            break
+        total *= factor
+        current = analyze_layout(fig)
+        if total <= floor + 1e-9 and current.get("overflow_count"):
+            break
+    if total < 0.999:
+        ops.append({
+            "operation": "shrink_fonts_for_text_clearance",
+            "font_scale": round(total, 6),
+            "reason": "文字越出画布且 Axes 内缩不足，按比例缩小字号以纳入画布",
+            "remaining_overflow": current.get("overflow_count", 0),
+            "canvas_size_unchanged": True,
+            "scientific_data_modified": False,
+        })
+    return current

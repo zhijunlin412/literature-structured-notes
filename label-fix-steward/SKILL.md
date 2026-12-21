@@ -26,6 +26,16 @@ python3 scripts/run_case.py --case /input/case.json --task /input/task.md --out 
 # python3 不存在时换 python
 ```
 
+跑之前先把 `/input` 目录读全：`case.json`、`task.md`，以及可能存在的
+`capability_scope.json`（能力边界/约束）、`font_rules.json`（字体规则）、`terms.json`（确认词表）。
+prepare_case 会自动读取并遵守：`font_rules` 的字体族/字号/颜色自动接管排版参数（不识别的键进
+warnings）；`terms.json` 用来回填缺失的中文/英文目标（只回填词表有的，绝不自创）；
+`capability_scope` 的 constraints 写入 plan warnings 并须逐条遵守。
+**task.md 是标签的真源**：案例的 labels 列表若在 case.json 缺失，prepare_case 会从 task.md 的
+Markdown 表格提取；提取不到时由你按 task.md 原文手工补写 overrides.json（见下表）。
+`task.md` 要求删除的标注（删除/移除/去掉某处旧字）会被识别为 remove 标签：只擦除、不写字，
+labels_check 里记 `removed: true`。
+
 退出码：`0` 全部核对通过；`2` 部分交付（读 `/app/work/run_summary.json` 的 `failures` 逐项修）；
 `1` 硬错误（找不到输入图）。**即使失败也会交付一份诚实的 `result.json`**（status=partial/fail）。
 
@@ -39,7 +49,8 @@ python3 scripts/run_case.py --case /input/case.json --task /input/task.md --out 
 | `cannot fit any approved slot` / `do not fit together` | 长标签放不下：已自动扩边 15%/30%/45% 仍不够 → 在 overrides 里给该标签更大的 `slots`（如 `[[x0,y0,x1,y1]]`，指向旁边空白区），或调低 `size_px`/`min_size_px`，或加 `max_lines`。不得删字。 |
 | `no selected font covers ... missing U+xxxx` | 字体缺码位：换 `--sample` 重跑 `scripts/find_fonts.py` 确认；缺 CJK 字体而案例要求中文 → 走下面的模型兜底路径。 |
 | `old-text collar is not a uniform background` | 旧字下有网格线/渐变：脚本会自动降级 dominant 填充；仍失败则用模型清字（见下），把干净底图作为 `background: {"kind":"patch", ...}` 补片。 |
-| `labels missing en/zh` | 双语缺一侧输入：不猜译，结果保持 `partial` 并在 `limitations` 记录。 |
+| `labels missing en/zh` | 双语缺一侧输入：先查 `terms.json` 词表能否回填；仍缺则不猜译，结果保持 `partial` 并在 `limitations` 记录。 |
+| 案例要求删除某处旧标注 | 不改写不替换：该标签 action=remove 只擦除；核对中 `removed: true` 即可。 |
 | 渲染成功但 `verify` 某项 fail | 只修失败项后从原图重跑（run_case 每次从原图出发，天然幂等）。 |
 
 ## 需要模型/视觉参与的三个决策点

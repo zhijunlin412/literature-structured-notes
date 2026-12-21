@@ -228,6 +228,8 @@ SUBSTANTIVE_ROLES = {
     "background", "problem", "method", "results", "analysis",
     "limitations", "conclusion",
 }
+# Structural slides carry no paper evidence and only light notes requirements.
+STRUCTURAL_ROLES = {"title", "toc", "section", "closing", "thanks", "references"}
 NOTE_SEGMENTS = ["transition", "talking_points", "emphasis", "qa_backup"]
 
 _CJK_RE = re.compile(r"[\u2e80-\u9fff\uf900-\ufaff\uff00-\uffef]")
@@ -616,8 +618,8 @@ def validate(plan, template_spec, paper_evidence, preflight, plan_dir=None):
                     {"bullet_index": bi, "words": w, "cjk_chars": c},
                 )
 
-        # MISSING_EVIDENCE
-        if role != "title" and not evidence:
+        # MISSING_EVIDENCE (structural slides are exempt by design)
+        if role not in STRUCTURAL_ROLES and not evidence:
             issue(
                 "MISSING_EVIDENCE",
                 "error",
@@ -758,8 +760,12 @@ def validate(plan, template_spec, paper_evidence, preflight, plan_dir=None):
             for seg in NOTE_SEGMENTS:
                 if not str(notes.get(seg) or "").strip():
                     missing_segs.append(seg)
-        if role == "title" and "transition" in missing_segs:
+        if role in STRUCTURAL_ROLES and "transition" in missing_segs:
             missing_segs.remove("transition")
+        if role in ("toc", "section", "closing", "thanks"):
+            for _opt in ("emphasis", "qa_backup"):
+                if _opt in missing_segs:
+                    missing_segs.remove(_opt)
         if missing_segs:
             issue(
                 "NOTES_MISSING",

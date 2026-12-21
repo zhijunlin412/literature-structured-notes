@@ -94,9 +94,39 @@ def _as_positive_float(value, field: str) -> float:
     try:
         number = float(value)
     except (TypeError, ValueError):
-        raise RequirementError(f"{field}: 不是数值: {value!r}") from None
+        # 容错：接受带单位的数值字符串（"85 mm" / "0.5 pt" / "600 dpi"）
+        number = _UNIT_STRIP(value, field)
     if not math.isfinite(number) or number <= 0:
         raise RequirementError(f"{field}: 必须是正的有限数值: {value!r}")
+    return number
+
+
+_UNIT_FACTORS = {
+    "mm": 1.0, "millimeter": 1.0, "millimeters": 1.0, "毫米": 1.0,
+    "cm": 10.0, "centimeter": 10.0, "厘米": 10.0,
+    "in": 25.4, "inch": 25.4, "inches": 25.4, "英寸": 25.4,
+    "pt": 1.0, "point": 1.0, "points": 1.0, "px": 1.0,
+    "dpi": 1.0, "mb": 1.0, "mib": 1.0,
+}
+
+
+def _UNIT_STRIP(value, field: str) -> float:
+    match = re.match(
+        r"^\s*([+-]?(?:\d+(?:\.\d*)?|\.\d+))\s*([A-Za-z\u4e00-\u9fff]*)\s*$",
+        str(value),
+    )
+    if not match:
+        raise RequirementError(f"{field}: 不是数值: {value!r}") from None
+    number = float(match.group(1))
+    unit = match.group(2).lower()
+    if not unit:
+        return number
+    # 长度单位只在长度字段换算；其余单位按 1:1 接受
+    factor = _UNIT_FACTORS.get(unit)
+    if factor is None:
+        raise RequirementError(f"{field}: 无法识别的单位: {value!r}") from None
+    if field in ("width_mm", "max_height_mm") or "width" in field or "height" in field:
+        return number * factor
     return number
 
 
@@ -187,7 +217,10 @@ def _parse_dpi(value) -> int:
     try:
         number = int(value)
     except (TypeError, ValueError):
-        raise RequirementError(f"dpi 必须是整数: {value!r}") from None
+        try:
+            number = int(round(_as_positive_float(value, "dpi")))
+        except RequirementError:
+            raise RequirementError(f"dpi 必须是整数: {value!r}") from None
     if number < 10 or number > 10000:
         raise RequirementError(f"dpi 超出可支持范围 10..10000: {value!r}")
     return number
@@ -224,8 +257,14 @@ def _parse_fonts(value):
 
 def _cross_check(req) -> None:
     name = req["file_name"]
-    if not name or Path(name).name != name or name in (".", ".."):
-        raise RequirementError(f"file_name 必须是安全的纯文件名: {name!r}")
+    # 允许良性相对子路径（figs/Fig2.pdf），拒绝绝对路径与 .. 逃逸
+    pure = Path(name)
+    unsafe = (
+        not name or name in (".", "..") or pure.is_absolute()
+        or ".." in pure.parts or "\x00" in name or name.startswith("~")
+    )
+    if unsafe:
+        raise RequirementError(f"file_name 必须是不含路径逃逸的安全文件名: {name!r}")
     ext = Path(name).suffix.lower()
     expected = {"TIFF": {".tif", ".tiff"}, "PDF": {".pdf"}, "EPS": {".eps"}}[req["format"]]
     if ext and ext not in expected:

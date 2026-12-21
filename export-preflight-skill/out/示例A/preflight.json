@@ -1,0 +1,172 @@
+{
+  "file": "Figure2.tif",
+  "checks": {
+    "format": {
+      "required": "TIFF",
+      "measured": "TIFF",
+      "pass": true
+    },
+    "pages": {
+      "required": "1",
+      "measured": 1,
+      "pass": true
+    },
+    "width_mm": {
+      "required": 85.0,
+      "measured": 85.005,
+      "pass": true
+    },
+    "height_mm": {
+      "required": "<= 230",
+      "measured": 55.795,
+      "pass": true
+    },
+    "file_size_mb": {
+      "required": "<= 20",
+      "measured": 0.233,
+      "pass": true
+    },
+    "render_nonblank": {
+      "required": "nonblank",
+      "measured": "nonblank",
+      "pass": true
+    },
+    "dpi": {
+      "required": 600,
+      "measured": 600.0,
+      "pass": true
+    },
+    "color_mode": {
+      "required": "RGB",
+      "measured": "RGB",
+      "pass": true
+    },
+    "compression": {
+      "required": "LZW",
+      "measured": "LZW",
+      "pass": true
+    },
+    "transparency": {
+      "required": "none",
+      "measured": "none",
+      "pass": true
+    },
+    "label_clearance": {
+      "required": "within canvas",
+      "measured": "ok",
+      "pass": true
+    }
+  },
+  "all_pass": true,
+  "failures": [],
+  "limitations": [],
+  "status_summary": {
+    "PASS": 11,
+    "WARN": 0,
+    "FAIL": 0,
+    "TOTAL": 11
+  },
+  "measurement_basis": "Pillow 重开 TIFF 实测（签名/尺寸/模式/压缩标签/dpi 标签/像素统计）",
+  "warnings": [],
+  "metrics": [
+    {
+      "metric": "format",
+      "required": "TIFF",
+      "measured": "TIFF",
+      "pass": true,
+      "status": "PASS",
+      "root_cause": "",
+      "remediation": ""
+    },
+    {
+      "metric": "pages",
+      "required": "1",
+      "measured": 1,
+      "pass": true,
+      "status": "PASS",
+      "root_cause": "",
+      "remediation": ""
+    },
+    {
+      "metric": "width_mm",
+      "required": 85.0,
+      "measured": 85.005,
+      "pass": true,
+      "status": "PASS",
+      "root_cause": "",
+      "remediation": ""
+    },
+    {
+      "metric": "height_mm",
+      "required": "<= 230",
+      "measured": 55.795,
+      "pass": true,
+      "status": "PASS",
+      "root_cause": "",
+      "remediation": ""
+    },
+    {
+      "metric": "file_size_mb",
+      "required": "<= 20",
+      "measured": 0.233,
+      "pass": true,
+      "status": "PASS",
+      "root_cause": "",
+      "remediation": ""
+    },
+    {
+      "metric": "render_nonblank",
+      "required": "nonblank",
+      "measured": "nonblank",
+      "pass": true,
+      "status": "PASS",
+      "root_cause": "",
+      "remediation": ""
+    },
+    {
+      "metric": "dpi",
+      "required": 600,
+      "measured": 600.0,
+      "pass": true,
+      "status": "PASS",
+      "root_cause": "",
+      "remediation": ""
+    },
+    {
+      "metric": "color_mode",
+      "required": "RGB",
+      "measured": "RGB",
+      "pass": true,
+      "status": "PASS",
+      "root_cause": "",
+      "remediation": ""
+    },
+    {
+      "metric": "compression",
+      "required": "LZW",
+      "measured": "LZW",
+      "pass": true,
+      "status": "PASS",
+      "root_cause": "",
+      "remediation": ""
+    },
+    {
+      "metric": "transparency",
+      "required": "none",
+      "measured": "none",
+      "pass": true,
+      "status": "PASS",
+      "root_cause": "",
+      "remediation": ""
+    },
+    {
+      "metric": "label_clearance",
+      "required": "within canvas",
+      "measured": "ok",
+      "pass": true,
+      "status": "PASS",
+      "root_cause": "",
+      "remediation": ""
+    }
+  ]
+}

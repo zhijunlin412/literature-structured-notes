@@ -474,6 +474,7 @@ def _render(plan, directory):
     fonts = Fonts(directory, plan["fonts"])
     updated = original.copy()
     locations, choices, groups, removals = {}, {}, {}, {}
+    audit = []
     allowed = Image.new("L", original.size)
     mask = ImageDraw.Draw(allowed)
     for label in plan["labels"]:
@@ -483,10 +484,14 @@ def _render(plan, directory):
         locations[key] = label
         groups[key] = label.get("group")
         try:
-            slots = [_rect(v, canvas, "slots") for v in label["slots"]]
-            choices[key] = _propose(label, slots, fonts, protected)
-            if not choices[key]:
-                raise ValueError("text cannot fit any approved slot at the required size")
+            erase_only = not label.get("text")
+            if erase_only and "old_box" not in label:
+                raise ValueError("removal label needs old_box")
+            if not erase_only:
+                slots = [_rect(v, canvas, "slots") for v in label["slots"]]
+                choices[key] = _propose(label, slots, fonts, protected)
+                if not choices[key]:
+                    raise ValueError("text cannot fit any approved slot at the required size")
             if "old_box" in label:
                 old = _rect(label["old_box"], canvas, "old_box")
                 if any(_intersects(old, b) for b in protected):
@@ -497,12 +502,21 @@ def _render(plan, directory):
                 updated.paste(patch, old[:2])
                 removals[key] = (old, record)
                 _paint(mask, old, 255)
+            if erase_only:
+                box, background = removals[key]
+                audit.append({
+                    "id": key, "object": label.get("object"),
+                    "action": "remove", "approved_text": [], "rendered_text": [],
+                    "rendered_rows": [], "old_box": list(box),
+                    "background": background,
+                })
+                locations.pop(key)
+                groups.pop(key, None)
         except (KeyError, TypeError, ValueError, OSError) as error:
             raise ValueError("label %s: %s" % (key, error)) from error
-    if not locations:
+    if not locations and not audit:
         raise ValueError("plan has no labels")
-    placements = _place(choices, groups)
-    audit = []
+    placements = _place(choices, groups) if choices else {}
     for key, label in locations.items():
         choice = placements[key]
         color = _auto_color(original, label, removals, "#171717")

@@ -1,0 +1,48 @@
+{
+  "case_id": null,
+  "status": "success",
+  "all_pass": true,
+  "summary": "导出与实测预检全部通过。",
+  "file": "Figure2.tif",
+  "preflight": "preflight.json",
+  "audit": "audit.json",
+  "failures": [],
+  "limitations": [],
+  "status_summary": {
+    "PASS": 11,
+    "WARN": 0,
+    "FAIL": 0,
+    "TOTAL": 11
+  },
+  "files": {
+    "artwork": "Figure2.tif",
+    "preflight": "preflight.json",
+    "result": "result.json"
+  },
+  "outputs": [
+    "Figure2.tif",
+    "preflight.json",
+    "result.json"
+  ],
+  "errors": [],
+  "artifacts": [
+    {
+      "path": "audit.json",
+      "bytes": 5709,
+      "sha256": "5e3917c051cb448ab5ff9761d8692d529b581fa20d6ddc9238cffcc2aca44f28"
+    },
+    {
+      "path": "Figure2.tif",
+      "bytes": 244602,
+      "sha256": "9423f943a5a38b9e98f8ff263e14480f9dd143f8f9004a0df5fe03818307e10d"
+    },
+    {
+      "path": "preflight.json",
+      "bytes": 3643,
+      "sha256": "13a1868ca045074792ae339842972168e38ce846d01cbc1f4b40b351224739d9"
+    }
+  ],
+  "output_contract_fields": [],
+  "unresolved_contract_fields": [],
+  "contract_complete": true
+}

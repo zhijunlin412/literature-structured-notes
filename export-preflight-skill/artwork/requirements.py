@@ -110,9 +110,22 @@ def load_requirements(path):
     if not isinstance(raw, dict):
         raise RequirementError("要求文件顶层必须是 JSON 对象")
 
+    # 包装形态容错：{"case_id": ..., "output_contract": {12 字段}} 或
+    # {"case_id": ..., "requirements": {12 字段}} —— 按合同内层取值，保留 case_id
+    case_id = raw.get("case_id", raw.get("id"))
+    for wrapper in ("output_contract", "requirements"):
+        inner = raw.get(wrapper)
+        if isinstance(inner, dict) and any(
+            _find_alias(k) == "file_name" for k in inner
+        ):
+            raw = dict(inner)
+            break
+
     values = {}
     mapping = []
     warnings = []
+    if case_id is not None:
+        values["case_id"] = str(case_id)
     for key, value in raw.items():
         canonical = _find_alias(key)
         if canonical is None:

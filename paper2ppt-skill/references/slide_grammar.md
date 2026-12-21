@@ -23,23 +23,41 @@ decks keep the existing arc and edit surgically.
 
 ## 1b. Design system (what the builder renders)
 
+**Layout-first grid.** Before any content is placed, each slide is partitioned into
+aligned regions on a shared grid: 0.55 in side margins; a header zone (title tab +
+rule); a content zone from rule-bottom + 0.16 in down to the footer strip; a
+page-number strip at the right margin. Content archetypes pick regions from the grid,
+never ad-hoc coordinates:
+
+- `full` — single text region (text-only slides);
+- `left` | `right` — two columns with a 0.45 in gutter (text + figure; the figure is
+  top-aligned with the bullets, its caption grid-aligned under the image);
+- `text_top` + `table_bot` — 40/60 split with a fixed gap (text + table);
+- `left_top` + `left_bot` | `right` — text + table stacked left, figure right.
+
+**Type scale** (fixed, not per-slide improvisation): cover headline 30/26/22 pt by
+length; tab title 19 pt (17 pt two-line); body 16 pt with dense fallback 14/12/11 pt
+driven by the *region's* character budget, never by silent shrink; table cells 12 pt;
+captions and table notes 11 pt; page numbers 10.5 pt. Bullet paragraphs carry 6 pt
+space-after; text boxes carry `normAutofit` as a last-resort safety.
+
 - **Cover/closing**: full-width accent band, kicker (paper citation), white bold
-  assertion headline, thin accent rule, audience · duration line. Headline font drops
-  30 → 26 → 22 pt with length; `normAutofit` is set as a safety net.
-- **Content slides**: accent title tab (rounded, auto-sized; two-line at 17 pt for long
-  headlines) + thin tint rule + gray page number `n / N`. Content starts below the rule.
+  assertion headline, thin accent rule, audience · duration line.
+- **Content slides**: accent title tab (rounded, auto-sized; two-line at 17 pt for
+  long headlines) + thin tint rule + gray page number `n / N`.
 - **Body**: accent bullet markers; level-2 dashes; conclusions and TOCs render as
   numbered items (`01`–`NN`) with accent numerals.
-- **Tables**: accent header row with white bold text, alternating tint bands, highlight
-  row in stronger tint, thin tint borders. Always mark the excerpt source in `note`.
+- **Tables**: accent header row with white bold text, alternating tint bands,
+  highlight row in stronger tint, thin tint borders. Always mark the excerpt source
+  in `note`.
 - **Figures**: white card with light border behind the image; `paper_ref` in accent
-  bold above a gray caption line.
+  bold above a gray caption line, aligned to the figure region.
 - **Palette**: single accent taken from the template theme's `accent1` (default
   institutional blue `#1F4E79`), tints derived by blending; dark `#1A1A1A` body text,
-  `#595959` captions. Full slide furniture (band/tab/dividers) applies only when the
-  builder generated the default template; on an organizer template the master look is
-  preserved and only content-level styling (tables, captions, bullets, numbering)
-  applies.
+  `#595959` captions. Full slide furniture (band/tab/dividers/grid) applies only when
+  the builder generated the default template; on an organizer template the master
+  look is preserved and only content-level styling (tables, captions, bullets,
+  numbering, explicit sibling-safe text boxes) applies.
 
 ## 2. One slide, one claim
 
@@ -47,9 +65,9 @@ decks keep the existing arc and edit surgically.
   dense accuracy at 62% of its latency" — not "Results". Generic labels are rejected.
 - Bullets support the claim: 3–5 short phrases (7 hard max), each ≤ ~25 words / ~60 CJK
   chars. Move derivations, full tables, and secondary ablations into `notes.qa_backup`.
-- Density is checked against the real placeholder capacity of the chosen layout
-  (`estimated_max_chars`); the builder's font ladder (18 → 14 → 12 → 11 pt floor) is a
-  safety net, not a layout strategy.
+- Density is checked against the capacity of the grid region the slide's archetype
+  assigns (two-column slides halve the text budget); the builder's font ladder
+  (16 → 14 → 12 → 11 pt floor) is a safety net, not a layout strategy.
 
 ## 3. Pacing
 

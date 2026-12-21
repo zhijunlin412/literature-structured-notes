@@ -21,7 +21,7 @@
         "additionalProperties": true,
         "properties": {
           "slide_number": {"type": "integer", "minimum": 1},
-          "role": {"type": "string", "description": "title | background | problem | method | results | analysis | limitations | conclusion | references"},
+          "role": {"type": "string", "description": "title | background | problem | method | results | analysis | limitations | conclusion | references | toc | section | closing"},
           "layout": {"type": ["integer", "string", "null"], "description": "index into template_spec.layouts, or layout name; null = auto by role"},
           "headline": {"type": "string", "description": "one concrete declarative assertion; not a section label"},
           "bullets": {

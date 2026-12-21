@@ -500,14 +500,20 @@ class _Ids(object):
         return self.n
 
 
-def _text_run(text, lang, sz, latin_font, ea_font, bold=False):
+def _text_run(text, lang, sz, latin_font, ea_font, bold=False, italic=False,
+              color=None):
     r = _el("a:r")
     rpr_attrs = {"lang": lang, "dirty": "0"}
     if sz:
         rpr_attrs["sz"] = str(int(sz))
     if bold:
         rpr_attrs["b"] = "1"
+    if italic:
+        rpr_attrs["i"] = "1"
     rpr = _sub(r, "a:rPr", rpr_attrs)
+    if color:
+        fill = _sub(rpr, "a:solidFill")
+        _sub(fill, "a:srgbClr", {"val": color})
     if latin_font:
         _sub(rpr, "a:latin", {"typeface": latin_font})
     if ea_font and CJK_RE.search(text or ""):
@@ -516,22 +522,28 @@ def _text_run(text, lang, sz, latin_font, ea_font, bold=False):
     return r
 
 
-def _para(text, lang, sz, latin_font, ea_font, level=0, bullet=True, bold=False):
+def _para(text, lang, sz, latin_font, ea_font, level=0, bullet=True, bold=False,
+          color=None, bullet_color=None):
     p = _el("a:p")
     ppr = _sub(p, "a:pPr", {"lvl": str(int(level))})
     if bullet:
         ppr.set("marL", "342900" if level == 0 else "742950")
         ppr.set("indent", "-342900" if level == 0 else "-257175")
+        if bullet_color:
+            buclr = _sub(ppr, "a:buClr")
+            _sub(buclr, "a:srgbClr", {"val": bullet_color})
         _sub(ppr, "a:buFont", {"typeface": "Arial", "panose": "020B0604020202020204",
                                "pitchFamily": "34", "charset": "0"})
         _sub(ppr, "a:buChar", {"char": "•" if level == 0 else "–"})
     else:
         _sub(ppr, "a:buNone")
-    p.append(_text_run(text, lang, sz, latin_font, ea_font, bold=bold))
+    p.append(_text_run(text, lang, sz, latin_font, ea_font, bold=bold,
+                       color=color))
     return p
 
 
-def _fill_text_ph(sp, paragraphs, lang, sz, latin_font, ea_font):
+def _fill_text_ph(sp, paragraphs, lang, sz, latin_font, ea_font,
+                  bullet_color=None, color=None):
     """Replace the txBody of a shape with real paragraphs."""
     for old in sp.findall("p:txBody", NS):
         sp.remove(old)
@@ -540,11 +552,35 @@ def _fill_text_ph(sp, paragraphs, lang, sz, latin_font, ea_font):
     _sub(tx, "a:lstStyle")
     for text, level, bullet in paragraphs:
         tx.append(_para(text, lang, sz, latin_font, ea_font, level=level,
-                        bullet=bullet))
+                        bullet=bullet, color=color, bullet_color=bullet_color))
+    sp.append(tx)
+
+
+def _fill_numbered_ph(sp, paragraphs, lang, sz, latin_font, ea_font, decor):
+    """Numbered items ('01'-style accent numerals) for conclusion/toc slides."""
+    for old in sp.findall("p:txBody", NS):
+        sp.remove(old)
+    tx = _el("p:txBody")
+    _sub(tx, "a:bodyPr", {"wrap": "square"})
+    _sub(tx, "a:lstStyle")
+    no = 0
+    for text, level, _bullet in paragraphs:
+        p = _el("a:p")
+        ppr = _sub(p, "a:pPr", {"lvl": str(int(level))})
+        _sub(ppr, "a:buNone")
+        if level == 0:
+            no += 1
+            p.append(_text_run("%02d  " % no, lang, sz, latin_font, ea_font,
+                               bold=True, color=decor.accent))
+        p.append(_text_run(text, lang, sz, latin_font, ea_font,
+                           color=decor.dark))
+        tx.append(p)
     sp.append(tx)
 
 
 def _textbox_sp(sid, name, box, paragraphs, lang, sz, latin_font, ea_font):
+    """paragraphs: (text, level, bullet) or (text, level, bullet, opts) where
+    opts may carry bold/italic/color/align."""
     sp = _el("p:sp")
     nv = _sub(sp, "p:nvSpPr")
     _sub(nv, "p:cNvPr", {"id": str(sid), "name": name})
@@ -557,11 +593,27 @@ def _textbox_sp(sid, name, box, paragraphs, lang, sz, latin_font, ea_font):
     prst = _sub(sppr, "a:prstGeom", {"prst": "rect"})
     _sub(prst, "a:avLst")
     tx = _sub(sp, "p:txBody")
-    _sub(tx, "a:bodyPr", {"wrap": "square", "rtlCol": "0"})
+    body_pr = _sub(tx, "a:bodyPr", {"wrap": "square", "rtlCol": "0"})
+    _sub(body_pr, "a:normAutofit")
     _sub(tx, "a:lstStyle")
-    for text, level, bullet in paragraphs:
-        tx.append(_para(text, lang, sz, latin_font, ea_font, level=level,
-                        bullet=bullet))
+    for item in paragraphs:
+        text, level, bullet = item[0], item[1], item[2]
+        opts = item[3] if len(item) > 3 else {}
+        psz = int(opts.get("sz", sz))
+        p = _el("a:p")
+        ppr_attrs = {"lvl": str(int(level))}
+        if opts.get("align"):
+            ppr_attrs["algn"] = str(opts["align"])
+        ppr = _sub(p, "a:pPr", ppr_attrs)
+        if bullet:
+            _sub(ppr, "a:buChar", {"char": "•"})
+        else:
+            _sub(ppr, "a:buNone")
+        p.append(_text_run(text, lang, psz, latin_font, ea_font,
+                           bold=bool(opts.get("bold")),
+                           italic=bool(opts.get("italic")),
+                           color=opts.get("color")))
+        tx.append(p)
     return sp
 
 
@@ -586,7 +638,7 @@ def _pic_sp(sid, name, rid, box):
 
 
 def _table_frame(sid, name, box, headers, rows, lang, latin_font, ea_font,
-                 highlight_row=None):
+                 highlight_row=None, decor=None):
     gf = _el("p:graphicFrame")
     nv = _sub(gf, "p:nvGraphicFramePr")
     _sub(nv, "p:cNvPr", {"id": str(sid), "name": name})
@@ -606,25 +658,45 @@ def _table_frame(sid, name, box, headers, rows, lang, latin_font, ea_font,
     for _i in range(ncols):
         _sub(grid, "a:gridCol", {"w": str(colw)})
 
-    def add_cell(tr, text, bold):
+    def add_cell(tr, text, bold, fill_hex, text_color):
         tc = _sub(tr, "a:tc")
         tx = _sub(tc, "a:txBody")
         _sub(tx, "a:bodyPr")
         _sub(tx, "a:lstStyle")
         p = _sub(tx, "a:p")
-        p.append(_text_run(str(text), lang, 1200, latin_font, ea_font, bold=bold))
-        _sub(tc, "a:tcPr", {"marL": "91440", "marR": "91440",
-                            "marT": "45720", "marB": "45720"})
+        p.append(_text_run(str(text), lang, 1200, latin_font, ea_font, bold=bold,
+                           color=text_color))
+        tcpr = _sub(tc, "a:tcPr", {"marL": "91440", "marR": "91440",
+                                   "marT": "45720", "marB": "45720"})
+        if decor is not None:
+            for side in ("a:lnL", "a:lnR", "a:lnT", "a:lnB"):
+                ln = _sub(tcpr, side, {"w": "6350", "cap": "flat"})
+                lfill = _sub(ln, "a:solidFill")
+                _sub(lfill, "a:srgbClr", {"val": decor.border})
+        if fill_hex:
+            cfill = _sub(tcpr, "a:solidFill")
+            _sub(cfill, "a:srgbClr", {"val": fill_hex})
 
     all_rows = ([list(headers)] if headers else []) + [list(r) for r in rows]
     for ri, row in enumerate(all_rows):
         tr = _sub(tbl, "a:tr", {"h": "360000"})
         is_head = bool(headers) and ri == 0
-        bold = is_head or (highlight_row is not None and not is_head
-                           and ri == int(highlight_row))
+        is_hl = (highlight_row is not None and not is_head
+                 and ri == int(highlight_row))
+        if decor is None:
+            fill_hex, text_color = None, None
+        elif is_head:
+            fill_hex, text_color = decor.accent, "FFFFFF"
+        elif is_hl:
+            fill_hex, text_color = decor.tint2, decor.dark
+        elif ri % 2 == 0:
+            fill_hex, text_color = decor.tint, decor.dark
+        else:
+            fill_hex, text_color = "FFFFFF", decor.dark
+        bold = is_head or is_hl
         for ci in range(ncols):
             text = row[ci] if ci < len(row) else ""
-            add_cell(tr, text, bold)
+            add_cell(tr, text, bold, fill_hex, text_color)
     return gf
 
 
@@ -638,6 +710,71 @@ def _fit_box(img_w, img_h, max_w, max_h):
         h = max_h
         w = int(h * ratio)
     return max(1, int(w)), max(1, int(h))
+
+
+# --------------------------------------------------------------------------
+# decoration system (academic default look; only on the built-in template)
+# --------------------------------------------------------------------------
+
+def _blend(hex1, hex2, t):
+    """Blend two RRGGBB colors; t = weight of hex1."""
+    a = [int(hex1[i:i + 2], 16) for i in (0, 2, 4)]
+    b = [int(hex2[i:i + 2], 16) for i in (0, 2, 4)]
+    return "".join("%02X" % int(round(a[i] * t + b[i] * (1 - t))) for i in range(3))
+
+
+class Decor(object):
+    """Single-accent academic design system.
+
+    Full slide furniture (cover band, title tab, divider backgrounds, page
+    numbers) is applied only when the deck was built on the generated default
+    template; content-level styling (accent bullets, styled tables, figure
+    cards, captions) is safe on any template.
+    """
+
+    DEFAULT_ACCENT = "1F4E79"
+
+    def __init__(self, theme_colors, enabled):
+        accent = (theme_colors or {}).get("accent1") or self.DEFAULT_ACCENT
+        accent = accent.lstrip("#").upper()
+        if not re.fullmatch(r"[0-9A-F]{6}", accent):
+            accent = self.DEFAULT_ACCENT
+        self.accent = accent
+        self.tint = _blend(accent, "FFFFFF", 0.12)
+        self.tint2 = _blend(accent, "FFFFFF", 0.30)
+        self.border = _blend(accent, "FFFFFF", 0.45)
+        self.dark = "1A1A1A"
+        self.gray = "595959"
+        self.enabled = bool(enabled)
+
+
+def _rect_sp(sid, name, box, fill_hex=None, line_hex=None, line_w=9525,
+             rounded=False):
+    sp = _el("p:sp")
+    nv = _sub(sp, "p:nvSpPr")
+    _sub(nv, "p:cNvPr", {"id": str(sid), "name": name})
+    _sub(nv, "p:cNvSpPr")
+    _sub(nv, "p:nvPr")
+    sppr = _sub(sp, "p:spPr")
+    xfrm = _sub(sppr, "a:xfrm")
+    _sub(xfrm, "a:off", {"x": str(int(box[0])), "y": str(int(box[1]))})
+    _sub(xfrm, "a:ext", {"cx": str(int(box[2])), "cy": str(int(box[3]))})
+    prst = _sub(sppr, "a:prstGeom", {"prst": "roundRect" if rounded else "rect"})
+    _sub(prst, "a:avLst")
+    if fill_hex:
+        fill = _sub(sppr, "a:solidFill")
+        _sub(fill, "a:srgbClr", {"val": fill_hex})
+    else:
+        _sub(sppr, "a:noFill")
+    if line_hex:
+        ln = _sub(sppr, "a:ln", {"w": str(int(line_w))})
+        lfill = _sub(ln, "a:solidFill")
+        _sub(lfill, "a:srgbClr", {"val": line_hex})
+    tx = _sub(sp, "p:txBody")
+    _sub(tx, "a:bodyPr")
+    _sub(tx, "a:lstStyle")
+    _sub(tx, "a:p")
+    return sp
 
 
 def _notes_xml(notes, lang, latin_font, ea_font):
@@ -799,6 +936,12 @@ def build_from_plan(plan_path, template_spec_path, out_pptx, work_dir,
         note("BASE_PACKAGE_UNREADABLE", "cannot read base package: %s" % exc, "error")
         return report
 
+    # decoration: full slide furniture only on the built-in default template;
+    # content-level styling (tables, captions, accent bullets) applies always
+    default_template_used = not (tmpl_file and os.path.isfile(str(tmpl_file)))
+    decor = Decor((spec.get("theme") or {}).get("colors"),
+                  enabled=default_template_used)
+
     ct = ContentTypes.parse(pkg.parts.get("[Content_Types].xml", b""))
     ct.ensure_default("rels", "application/vnd.openxmlformats-package.relationships+xml")
     ct.ensure_default("xml", "application/xml")
@@ -928,6 +1071,7 @@ def build_from_plan(plan_path, template_spec_path, out_pptx, work_dir,
     ids = _Ids(100)
     built = 0
     used_layout_names = []
+    section_count = [0]
 
     def build_slide_root():
         root = _el("p:sld")
@@ -1021,16 +1165,25 @@ def build_from_plan(plan_path, template_spec_path, out_pptx, work_dir,
             report["warnings"].append(
                 "figure on slide %s compressed above footer keepout"
                 % plan_slide.get("slide_number"))
+        # figure card: light border frame behind the image
+        tree.append(_rect_sp(ids.next(), "Figure card",
+                             (fx - int(0.06 * EMU), fy - int(0.06 * EMU),
+                              fw + int(0.12 * EMU), fh + int(0.12 * EMU)),
+                             fill_hex="FFFFFF", line_hex=decor.border))
         tree.append(_pic_sp(ids.next(), "Figure", rid_img, (fx, fy, fw, fh)))
         caption = (fig.get("caption") or "").strip()
         ref = (fig.get("paper_ref") or "").strip()
         if caption or ref:
-            cap_text = " — ".join(x for x in (ref, caption) if x)
-            cap_box = (fx, min(fy + fh + int(0.05 * EMU), footer_y - int(0.25 * EMU)),
-                       fw, int(0.3 * EMU))
+            cap_paras = []
+            if ref:
+                cap_paras.append((ref, 0, False,
+                                  {"bold": True, "color": decor.accent}))
+            if caption:
+                cap_paras.append((caption, 0, False, {"color": decor.gray}))
+            cap_box = (fx, min(fy + fh + int(0.10 * EMU), footer_y - int(0.5 * EMU)),
+                       fw, int(0.5 * EMU))
             tree.append(_textbox_sp(ids.next(), "Figure caption", cap_box,
-                                    [(cap_text, 0, False)], lang, 1100,
-                                    latin_font, ea_font))
+                                    cap_paras, lang, 1100, latin_font, ea_font))
         return media_part
 
     def add_table(plan_slide, tree, lay):
@@ -1054,14 +1207,17 @@ def build_from_plan(plan_path, template_spec_path, out_pptx, work_dir,
             th = max(int(0.5 * EMU), footer_y - ty - int(0.1 * EMU))
         tree.append(_table_frame(ids.next(), "Table", (bx, ty, bcx, th),
                                  headers, rows, lang, latin_font, ea_font,
-                                 highlight_row=tbl.get("highlight_row")))
+                                 highlight_row=tbl.get("highlight_row"),
+                                 decor=decor))
         note_text = (tbl.get("note") or "").strip()
         tail = " (truncated; full table in speaker notes)" if truncated else ""
         if note_text or tail:
             tree.append(_textbox_sp(
                 ids.next(), "Table note",
                 (bx, ty + th + int(0.04 * EMU), bcx, int(0.28 * EMU)),
-                [(note_text + tail, 0, False)], lang, 1100, latin_font, ea_font))
+                [(note_text + tail, 0, False, {"italic": True,
+                                               "color": decor.gray})],
+                lang, 1100, latin_font, ea_font))
 
     # ---- adapt mode: edit existing slides in place -------------------------
     if adapt:
@@ -1126,7 +1282,104 @@ def build_from_plan(plan_path, template_spec_path, out_pptx, work_dir,
             root, tree = build_slide_root()
             role = str(sp_plan.get("role") or "").lower()
             headline = str(sp_plan.get("headline") or "").strip()
-            if headline:
+            slide_index = sp_plan.get("slide_number") or (built + 1)
+            if decor.enabled and role in ("title", "closing", "thanks"):
+                # cover / closing: full-width accent band
+                tree.append(_rect_sp(ids.next(), "Cover band",
+                                     (0, 0, slide_cx, int(3.0 * EMU)),
+                                     fill_hex=decor.accent))
+                kicker = str(plan.get("deck_title") or "").strip()
+                if kicker:
+                    tree.append(_textbox_sp(
+                        ids.next(), "Kicker",
+                        (int(0.9 * EMU), int(0.62 * EMU),
+                         slide_cx - int(1.8 * EMU), int(0.42 * EMU)),
+                        [(kicker, 0, False,
+                          {"color": _blend(decor.accent, "FFFFFF", 0.55)})],
+                        lang, 1300, latin_font, ea_font))
+                if headline:
+                    hsz = 3000
+                    if len(headline) > 72:
+                        hsz = 2600
+                    if len(headline) > 95:
+                        hsz = 2200
+                    tree.append(_textbox_sp(
+                        ids.next(), "Cover headline",
+                        (int(0.9 * EMU), int(1.18 * EMU),
+                         slide_cx - int(1.8 * EMU), int(1.6 * EMU)),
+                        [(headline, 0, False, {"bold": True, "color": "FFFFFF"})],
+                        lang, hsz, latin_font, ea_font))
+                sub = " · ".join(
+                    x for x in (str(plan.get("audience") or "").strip(),
+                                ("%g min talk" % plan["duration_minutes"])
+                                if plan.get("duration_minutes") else "") if x)
+                tree.append(_rect_sp(ids.next(), "Cover rule",
+                                     (int(0.9 * EMU), int(3.24 * EMU),
+                                      int(1.6 * EMU), int(0.03 * EMU)),
+                                     fill_hex=decor.accent))
+                if sub:
+                    tree.append(_textbox_sp(
+                        ids.next(), "Cover sub",
+                        (int(0.9 * EMU), int(3.4 * EMU),
+                         slide_cx - int(1.8 * EMU), int(0.45 * EMU)),
+                        [(sub, 0, False, {"color": decor.gray})],
+                        lang, 1400, latin_font, ea_font))
+            elif decor.enabled and role == "section":
+                # divider: full accent background, large number, white title
+                tree.append(_rect_sp(ids.next(), "Divider bg",
+                                     (0, 0, slide_cx, slide_cy),
+                                     fill_hex=decor.accent))
+                section_count[0] += 1
+                sec_no = sp_plan.get("section_no") or section_count[0]
+                tree.append(_textbox_sp(
+                    ids.next(), "Section number",
+                    (int(0.9 * EMU), int(1.9 * EMU), int(4.0 * EMU),
+                     int(1.5 * EMU)),
+                    [("%02d" % int(sec_no), 0, False,
+                      {"bold": True, "color": _blend(decor.accent, "FFFFFF", 0.45)})],
+                    lang, 6600, latin_font, ea_font))
+                if headline:
+                    tree.append(_textbox_sp(
+                        ids.next(), "Section title",
+                        (int(0.95 * EMU), int(3.35 * EMU),
+                         slide_cx - int(1.9 * EMU), int(1.2 * EMU)),
+                        [(headline, 0, False, {"bold": True, "color": "FFFFFF"})],
+                        lang, 3200, latin_font, ea_font))
+            elif decor.enabled and headline:
+                # content slide: accent title tab (1-2 lines) + rule + page number
+                cjk_n = len(CJK_RE.findall(headline))
+                est_in = 0.155 * (len(headline) - cjk_n) + 0.30 * cjk_n
+                two_line = est_in > 9.4
+                tab_h = 1.10 if two_line else 0.62
+                tsz = 1700 if two_line else 1900
+                text_w_in = 10.3 if two_line else max(1.5, est_in + 0.30)
+                tab_w = int((0.18 + text_w_in + 0.25) * EMU)
+                tab_w = max(int(2.2 * EMU), min(tab_w, slide_cx - int(0.9 * EMU)))
+                tree.append(_rect_sp(ids.next(), "Title tab",
+                                     (int(0.45 * EMU), int(0.30 * EMU), tab_w,
+                                      int(tab_h * EMU)),
+                                     fill_hex=decor.accent, rounded=True))
+                tree.append(_textbox_sp(
+                    ids.next(), "Tab title",
+                    (int(0.63 * EMU), int(0.30 * EMU) + int(0.07 * EMU),
+                     int(text_w_in * EMU), int((tab_h - 0.14) * EMU)),
+                    [(headline, 0, False, {"bold": True, "color": "FFFFFF"})],
+                    lang, tsz, latin_font, ea_font))
+                tree.append(_rect_sp(ids.next(), "Title rule",
+                                     (int(0.45 * EMU),
+                                      int((0.30 + tab_h + 0.12) * EMU),
+                                      slide_cx - int(0.9 * EMU), int(0.022 * EMU)),
+                                     fill_hex=decor.tint2))
+            if decor.enabled and role not in ("title", "closing", "thanks",
+                                              "section"):
+                tree.append(_textbox_sp(
+                    ids.next(), "Page number",
+                    (slide_cx - int(1.3 * EMU), footer_y - int(0.30 * EMU),
+                     int(0.85 * EMU), int(0.26 * EMU)),
+                    [("%s / %s" % (slide_index, len(slides)), 0, False,
+                      {"color": decor.gray, "align": "r"})],
+                    lang, 1050, latin_font, ea_font))
+            if headline and not decor.enabled:
                 title_type = "ctrTitle" if role == "title" else "title"
                 tcap = 80
                 for ph in (lay.get("placeholders") or []) if lay else []:
@@ -1193,9 +1446,27 @@ def build_from_plan(plan_path, template_spec_path, out_pptx, work_dir,
                     bbox = (cbx, cby, int(cbcx * 0.50), cbcy)
                 elif has_tbl:
                     bbox = (cbx, cby, cbcx, int(cbcy * 0.42))
+                body_color, body_bullet_color = None, decor.accent
+                if decor.enabled and role in ("title", "closing", "thanks"):
+                    bbox = (int(0.9 * EMU), int(3.85 * EMU),
+                            slide_cx - int(1.8 * EMU),
+                            max(int(0.7 * EMU), footer_y - int(4.0 * EMU)))
+                elif decor.enabled and role == "section":
+                    bbox = (int(0.95 * EMU), int(4.55 * EMU),
+                            slide_cx - int(1.9 * EMU),
+                            max(int(0.6 * EMU), footer_y - int(4.7 * EMU)))
+                    body_color = "FFFFFF"
+                    body_bullet_color = _blend(decor.accent, "FFFFFF", 0.6)
+                numbered = role in ("conclusion", "toc") and not (has_fig or has_tbl)
                 body_sp = _ph_sp(ids.next(), "Content", "body", 1, box=bbox,
                                  empty_text=False)
-                _fill_text_ph(body_sp, paras, lang, bsz, latin_font, ea_font)
+                if numbered:
+                    _fill_numbered_ph(body_sp, paras, lang, bsz, latin_font,
+                                      ea_font, decor)
+                else:
+                    _fill_text_ph(body_sp, paras, lang, bsz, latin_font, ea_font,
+                                  bullet_color=body_bullet_color,
+                                  color=body_color)
                 tree.append(body_sp)
             images = []
             if has_fig:

@@ -40,9 +40,12 @@ python -X utf8 export_artwork.py <要求.json> <作图脚本.py> <输出目录>
 3. **准备（只动呈现层）**：
    - 尺寸：保持原纵横比设到 `width_mm`；仅当高度超 `max_height_mm` 时等比缩小
      （此时宽度如实不达标，不拉伸、不裁剪、不用 tight bbox 掩盖）。
-   - 版面完整：渲染器级实测全部文字包围盒；越出画布时组合执行
-     平移居中 ⇄ Axes 等比内缩 ⇄ 按比例缩字号（任务允许"字号适当缩小"），
-     到下限仍越界则 `label_clearance` 如实失败；画布物理尺寸始终不变。
+   - 版面完整：先按新画布重跑 tight_layout（constrained layout 除外），
+     再做渲染器级文字包围盒实测；仍越界时组合执行 平移居中 ⇄ Axes 等比
+     内缩 ⇄ 按比例缩字号（任务允许"字号适当缩小"），到下限仍越界则
+     `label_clearance` 如实失败；画布物理尺寸始终不变。
+   - 缺字修复：检测当前字体无字形的字符，按回退链（DejaVu Sans/Noto CJK/
+     系统字体）改字形来源（不改文字内容），覆盖不到的如实写入 limitations。
    - 最小线宽（PDF/EPS）：遍历 Line2D/Patch/Collection，把每个可见正线宽抬到
      `min_line_width_pt`；同步抬高 axes/tick/grid/patch 等 rcParams（tick 在
      draw 时按 rcParams 重建）。零宽（不绘制）线保持不动。

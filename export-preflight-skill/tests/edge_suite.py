@@ -270,6 +270,40 @@ def main() -> int:
             transparency_allowed=False, width_mm=85),
         "make_figure_polluted", independent=independent_tiff))
 
+    # 12b. EPS + 内嵌位图（有效 dpi 实测项必须出现且达标）
+    results.append(run_case(
+        "eps_bitmap_dpi", base_req(
+            file_name="Fig12b.eps", format="EPS", fonts="embed",
+            min_line_width_pt=0.5, dpi=300, width_mm=89),
+        "make_figure_image", independent=independent_eps))
+
+    # 12. 缺字检测：CJK 文字在 DejaVu 下无字形——管线应检测并尝试回退字体，
+    #     覆盖率取决于本机字体；只验证管线不崩且报告如实（不强制 all_pass）
+    root = RUNS / "missing_glyph_cjk"
+    import shutil as _shutil
+    _shutil.rmtree(root, ignore_errors=True)
+    root.mkdir(parents=True, exist_ok=True)
+    (root / "req.json").write_text(json.dumps(base_req(
+        file_name="Fig13.pdf", format="PDF", fonts="embed",
+        min_line_width_pt=0.5, width_mm=89), ensure_ascii=False), encoding="utf-8")
+    write_maker(root, "plot_input", "make_figure_cjk_missing")
+    proc = subprocess.run(
+        [sys.executable, "-X", "utf8", str(PKG / "export_artwork.py"),
+         str(root / "req.json"), str(root / "plot_input.py"), str(root / "out")],
+        capture_output=True, text=True, encoding="utf-8", errors="replace",
+        timeout=110)
+    pre = json.loads((root / "out" / "preflight.json").read_text(encoding="utf-8"))
+    audit = json.loads((root / "out" / "audit.json").read_text(encoding="utf-8"))
+    glyph = audit.get("missing_glyphs", {})
+    assert proc.returncode == 0, f"missing_glyph_cjk: 退出码 {proc.returncode}"
+    assert glyph.get("checked", 0) > 0 and (
+        glyph.get("fixed_texts") or glyph.get("still_missing")
+    ), f"missing_glyph_cjk: 缺字检测未生效: {glyph}"
+    results.append({"case": "missing_glyph_cjk", "ok": True,
+                    "all_pass": pre.get("all_pass"),
+                    "fixed": len(glyph.get("fixed_texts", [])),
+                    "still_missing": len(glyph.get("still_missing", []))})
+
     passed = sum(1 for r in results if r.get("ok"))
     print(json.dumps({"passed": passed, "total": len(results)}, ensure_ascii=False))
     for r in results:

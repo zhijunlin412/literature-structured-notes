@@ -339,6 +339,95 @@ def resolve_rows(lab, language, warnings):
     return rows
 
 
+REMOVE_WORDS = ("删除", "移除", "删掉", "去除", "去掉")
+
+
+def load_side_files(root, warnings):
+    """Read organizer side files next to case.json: capability_scope/font_rules/terms."""
+    out = {}
+    for name in ("capability_scope.json", "font_rules.json", "terms.json"):
+        path = os.path.join(root, name)
+        if not os.path.isfile(path):
+            continue
+        try:
+            out[os.path.splitext(name)[0]] = read_json(path)
+        except Exception as exc:
+            warnings.append("side file %s unreadable: %s" % (name, exc))
+    return out
+
+
+def norm_glossary(terms):
+    """tolerate dict {en: zh}, list of {en, zh, id, ...}, or list of [en, zh]."""
+    pairs = []
+    if isinstance(terms, dict):
+        for k, v in terms.items():
+            if isinstance(v, str):
+                pairs.append({"en": str(k), "zh": v})
+            elif isinstance(v, dict):
+                rec = dict(v)
+                rec.setdefault("en", k)
+                pairs.append(rec)
+    elif isinstance(terms, list):
+        for item in terms:
+            if isinstance(item, dict):
+                en = item.get("en") or item.get("english") or item.get("source")
+                zh = item.get("zh") or item.get("chinese") or item.get("target")
+                if en and zh:
+                    pairs.append({"en": en, "zh": zh,
+                                  "id": item.get("id") or item.get("term_id")})
+            elif isinstance(item, (list, tuple)) and len(item) >= 2:
+                pairs.append({"en": item[0], "zh": item[1]})
+    return pairs
+
+
+def resolve_via_glossary(lab, glossary, language):
+    """Fill missing zh/en target from the confirmed glossary; never invent."""
+    if not glossary:
+        return False
+    old = (lab.get("old") or "").strip()
+    en = (lab.get("en") or "").strip()
+    probe = en or old
+    if not probe:
+        return False
+    low = probe.lower()
+    best = None
+    for term in glossary:
+        t_en = str(term.get("en", "")).strip()
+        if not t_en:
+            continue
+        t_low = t_en.lower()
+        if t_low == low or (len(t_low) >= 3 and t_low in low):
+            if best is None or len(t_en) > len(best.get("en", "")):
+                best = term
+    if best is None:
+        return False
+    if language in ("zh", "bilingual") and not lab.get("zh"):
+        lab["zh"] = best["zh"]
+        lab.setdefault("warnings", []).append(
+            "zh resolved via terms.json entry '%s'" % best.get("en"))
+        return True
+    if language == "en" and not lab.get("en") and lab.get("old"):
+        lab["en"] = best["en"]
+        return True
+    return False
+
+
+def detect_remove(lab, task_text):
+    """Explicit removal: action keywords on the label, or empty target with task-level
+    removal wording. Conservative: anything ambiguous stays unresolved."""
+    action = str(lab.get("action") or lab.get("op") or "").lower()
+    if action in ("remove", "delete", "erase", "clear", "drop"):
+        return True
+    has_target = bool(lab.get("new") or lab.get("zh") or lab.get("en"))
+    if not has_target and lab.get("old") and task_text:
+        pos = task_text.find(str(lab["old"]))
+        if pos >= 0:
+            segment = task_text[max(0, pos - 40): pos + len(str(lab["old"])) + 40]
+            if any(w in segment for w in REMOVE_WORDS):
+                return True
+    return False
+
+
 def norm_contract(raw):
     """Return {'required_files': [...], 'required_fields': [...], 'hints': {...}}."""
     out = {"required_files": [], "required_fields": [], "hints": {}}
@@ -356,8 +445,10 @@ def norm_contract(raw):
                     out["required_files"].append(word.split("/")[-1])
         elif isinstance(desc, dict):
             t = desc.get("type") or desc.get("kind") or ""
-            if "file" in str(t).lower() or "path" in str(t).lower() or "image" in str(name).lower():
-                p = desc.get("path") or desc.get("filename") or desc.get("name_hint")
+            if "file" in str(t).lower() or "path" in str(t).lower() \
+                    or "image" in str(name).lower():
+                p = desc.get("path") or desc.get("filename") \
+                    or desc.get("name_hint") or desc.get("value")
                 if isinstance(p, str) and file_pat.search(p):
                     out["required_files"].append(p.split("/")[-1])
             out["hints"][name] = desc
@@ -381,6 +472,14 @@ def norm_contract(raw):
                 continue
             if isinstance(desc, (str, dict)):
                 eat(name, desc)
+                if isinstance(desc, dict) and desc.get("required") is True:
+                    if name not in out["required_fields"]:
+                        out["required_fields"].append(name)
+                if isinstance(desc, dict) and isinstance(desc.get("value"), str):
+                    val = desc["value"]
+                    if file_pat.search(val) and val not in out["required_files"]:
+                        out["required_files"].append(val)
+                    out["hints"].setdefault(name, desc)
     elif isinstance(raw, list):
         for item in raw:
             if isinstance(item, str):
@@ -419,6 +518,8 @@ def build_plan(case, task_text, case_path, image_root):
     if not labels:
         unresolved.append("no_labels_found")
     seen = set()
+    side = load_side_files(root, warnings)
+    glossary = norm_glossary(side.get("terms")) if side.get("terms") is not None else []
     for lab in labels:
         if lab["id"] in seen:
             unresolved.append("duplicate_label_id:%s" % lab["id"])
@@ -428,7 +529,16 @@ def build_plan(case, task_text, case_path, image_root):
             lab["warnings"].append("bbox unparseable; needs overrides")
         else:
             lab.pop("_bbox_kind", None)
+        if detect_remove(lab, task_text):
+            lab["action"] = "remove"
+            lab["rows"] = []
+            lab["row_langs"] = []
+            continue
         resolve_rows(lab, language, warnings)
+        if not lab["rows"] and glossary:
+            resolve_via_glossary(lab, glossary, language)
+            if lab.get("zh") or lab.get("en"):
+                resolve_rows(lab, language, warnings)
         if not lab["rows"]:
             unresolved.append("no_target_text:%s" % lab["id"])
     _, font_hint = first_key(case, FONT_KEYS)
@@ -451,6 +561,10 @@ def build_plan(case, task_text, case_path, image_root):
         "canvas": list(canvas) if canvas else None,
         "language": language,
         "protect": protect,
+        "font_rules": side.get("font_rules") if isinstance(side.get("font_rules"), dict) else None,
+        "capability_scope": side.get("capability_scope"),
+        "glossary_source": "terms.json" if glossary else None,
+        "glossary_size": len(glossary),
         "font_hint": font_hint if isinstance(font_hint, (dict, str)) else None,
         "labels": labels,
         "output_contract": norm_contract(raw_contract),

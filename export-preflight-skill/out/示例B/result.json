@@ -1,0 +1,50 @@
+{
+  "case_id": null,
+  "status": "success",
+  "all_pass": true,
+  "summary": "导出与实测预检全部通过。",
+  "file": "Fig2.pdf",
+  "preflight": "preflight.json",
+  "audit": "audit.json",
+  "failures": [],
+  "limitations": [
+    "当前引擎无法渲染 PDF（缺 PyMuPDF），未做 render_nonblank 检查"
+  ],
+  "status_summary": {
+    "PASS": 12,
+    "WARN": 0,
+    "FAIL": 0,
+    "TOTAL": 12
+  },
+  "files": {
+    "artwork": "Fig2.pdf",
+    "preflight": "preflight.json",
+    "result": "result.json"
+  },
+  "outputs": [
+    "Fig2.pdf",
+    "preflight.json",
+    "result.json"
+  ],
+  "errors": [],
+  "artifacts": [
+    {
+      "path": "audit.json",
+      "bytes": 5858,
+      "sha256": "6e2b7b60f3dfcfe41713fada27ea7360a8a39794f9f439dc319dbc8fb3d5e4ec"
+    },
+    {
+      "path": "Fig2.pdf",
+      "bytes": 22331,
+      "sha256": "7e2e35145b73218ba6a23f7cb3ed725114cac2ea5d072a41c5ccc16fa8ee7005"
+    },
+    {
+      "path": "preflight.json",
+      "bytes": 4129,
+      "sha256": "32e3c542d26b79e34c87f524890be86e58966025396531bc43241caf284abe9a"
+    }
+  ],
+  "output_contract_fields": [],
+  "unresolved_contract_fields": [],
+  "contract_complete": true
+}

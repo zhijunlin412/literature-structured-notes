@@ -1,0 +1,190 @@
+{
+  "file": "Fig2.pdf",
+  "checks": {
+    "format": {
+      "required": "PDF",
+      "measured": "PDF",
+      "pass": true
+    },
+    "pages": {
+      "required": "1",
+      "measured": 1,
+      "pass": true
+    },
+    "width_mm": {
+      "required": 89.0,
+      "measured": 89.0,
+      "pass": true
+    },
+    "height_mm": {
+      "required": "<= 240",
+      "measured": 58.406,
+      "pass": true
+    },
+    "file_size_mb": {
+      "required": "<= 5",
+      "measured": 0.021,
+      "pass": true
+    },
+    "vector_content": {
+      "required": "vector",
+      "measured": "vector",
+      "pass": true
+    },
+    "fonts": {
+      "required": "embed",
+      "measured": "TrueType",
+      "pass": true
+    },
+    "no_type3": {
+      "required": "none",
+      "measured": "none",
+      "pass": true
+    },
+    "selectable_text": {
+      "required": "extractable",
+      "measured": 139,
+      "pass": true
+    },
+    "min_line_width_pt": {
+      "required": ">= 0.5",
+      "measured": 0.5,
+      "pass": true
+    },
+    "transparency": {
+      "required": "none",
+      "measured": "none",
+      "pass": true
+    },
+    "label_clearance": {
+      "required": "within canvas",
+      "measured": "ok",
+      "pass": true
+    }
+  },
+  "all_pass": true,
+  "failures": [],
+  "limitations": [
+    "当前引擎无法渲染 PDF（缺 PyMuPDF），未做 render_nonblank 检查"
+  ],
+  "status_summary": {
+    "PASS": 12,
+    "WARN": 0,
+    "FAIL": 0,
+    "TOTAL": 12
+  },
+  "measurement_basis": "重开 PDF 实测（引擎：stdlib-regex-parser）；无第三方排版软件渲染比对",
+  "warnings": [
+    "color_mode 仅对 TIFF 生效，矢量格式已忽略"
+  ],
+  "metrics": [
+    {
+      "metric": "format",
+      "required": "PDF",
+      "measured": "PDF",
+      "pass": true,
+      "status": "PASS",
+      "root_cause": "",
+      "remediation": ""
+    },
+    {
+      "metric": "pages",
+      "required": "1",
+      "measured": 1,
+      "pass": true,
+      "status": "PASS",
+      "root_cause": "",
+      "remediation": ""
+    },
+    {
+      "metric": "width_mm",
+      "required": 89.0,
+      "measured": 89.0,
+      "pass": true,
+      "status": "PASS",
+      "root_cause": "",
+      "remediation": ""
+    },
+    {
+      "metric": "height_mm",
+      "required": "<= 240",
+      "measured": 58.406,
+      "pass": true,
+      "status": "PASS",
+      "root_cause": "",
+      "remediation": ""
+    },
+    {
+      "metric": "file_size_mb",
+      "required": "<= 5",
+      "measured": 0.021,
+      "pass": true,
+      "status": "PASS",
+      "root_cause": "",
+      "remediation": ""
+    },
+    {
+      "metric": "vector_content",
+      "required": "vector",
+      "measured": "vector",
+      "pass": true,
+      "status": "PASS",
+      "root_cause": "",
+      "remediation": ""
+    },
+    {
+      "metric": "fonts",
+      "required": "embed",
+      "measured": "TrueType",
+      "pass": true,
+      "status": "PASS",
+      "root_cause": "",
+      "remediation": ""
+    },
+    {
+      "metric": "no_type3",
+      "required": "none",
+      "measured": "none",
+      "pass": true,
+      "status": "PASS",
+      "root_cause": "",
+      "remediation": ""
+    },
+    {
+      "metric": "selectable_text",
+      "required": "extractable",
+      "measured": 139,
+      "pass": true,
+      "status": "PASS",
+      "root_cause": "",
+      "remediation": ""
+    },
+    {
+      "metric": "min_line_width_pt",
+      "required": ">= 0.5",
+      "measured": 0.5,
+      "pass": true,
+      "status": "PASS",
+      "root_cause": "",
+      "remediation": ""
+    },
+    {
+      "metric": "transparency",
+      "required": "none",
+      "measured": "none",
+      "pass": true,
+      "status": "PASS",
+      "root_cause": "",
+      "remediation": ""
+    },
+    {
+      "metric": "label_clearance",
+      "required": "within canvas",
+      "measured": "ok",
+      "pass": true,
+      "status": "PASS",
+      "root_cause": "",
+      "remediation": ""
+    }
+  ]
+}

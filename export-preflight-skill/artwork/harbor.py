@@ -108,7 +108,7 @@ def finalize_result(output_dir, req_path, req, preflight, target, ops) -> dict:
     )
 
     result = {
-        "case_id": None,
+        "case_id": (req or {}).get("case_id"),
         "status": status,
         "all_pass": all_pass,
         "summary": (
@@ -118,6 +118,21 @@ def finalize_result(output_dir, req_path, req, preflight, target, ops) -> dict:
         "file": req["file_name"] if req else (Path(target).name if target else None),
         "preflight": "preflight.json",
         "audit": "audit.json",
+        # 平台/清单常用字段镜像（与 preflight.json 同源）
+        "failures": list(preflight.get("failures") or []),
+        "limitations": list(preflight.get("limitations") or []),
+        "status_summary": preflight.get("status_summary"),
+        "files": {
+            "artwork": req["file_name"] if req else (Path(target).name if target else None),
+            "preflight": "preflight.json",
+            "result": "result.json",
+        },
+        "outputs": [
+            req["file_name"] if req else (Path(target).name if target else None),
+            "preflight.json",
+            "result.json",
+        ],
+        "errors": [],
     }
     unresolved = []
     fields = []

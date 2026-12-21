@@ -24,6 +24,7 @@ from .prepare import (
     apply_target_size,
     enforce_min_line_width,
     fit_layout,
+    fix_missing_glyphs,
     flatten_transparency,
     min_linewidth_rc_overrides,
 )
@@ -143,6 +144,21 @@ def run_export(req_path, plot_path, output_dir) -> int:
         try:
             stage = "prepare"
             apply_target_size(figure, req, ops)
+            # 重新排版：画布变小后按新尺寸重跑 tight_layout（constrained
+            # layout 的图稿除外），随后再做文字包围盒级修正
+            try:
+                if figure.get_layout_engine() is None:
+                    figure.tight_layout(pad=0.4)
+                    ops.append({
+                        "operation": "tight_layout_reflow",
+                        "pad": 0.4,
+                        "reason": "目标画布下重排子图使标签留在图幅内",
+                        "scientific_data_modified": False,
+                    })
+            except Exception as exc:
+                ops.append({"operation": "tight_layout_reflow",
+                            "skipped": f"{type(exc).__name__}: {exc}"})
+            glyph_report = fix_missing_glyphs(figure, ops)
             if req["min_line_width_pt"] is not None and req["format"] in ("PDF", "EPS"):
                 enforce_min_line_width(figure, req["min_line_width_pt"], ops)
             if not req["transparency_allowed"]:
@@ -167,10 +183,31 @@ def run_export(req_path, plot_path, output_dir) -> int:
                 req, measured, target, layout=layout,
                 warnings=req.get("_warnings", []),
             )
+            if glyph_report.get("still_missing"):
+                preflight["limitations"].append(
+                    "以下字符在当前环境与回退字体中均无字形，导出文件中可能缺失: "
+                    + "; ".join(f"{item['text']} -> {item['chars']}"
+                                for item in glyph_report["still_missing"][:5])
+                )
+            if glyph_report.get("fixed_texts"):
+                families = sorted({item["fallback"]
+                                   for item in glyph_report["fixed_texts"]})
+                preflight["limitations"].append(
+                    f"{len(glyph_report['fixed_texts'])} 处文字因原字体缺字形改用 "
+                    f"{'/'.join(families)} 渲染（文字内容未改）"
+                )
+            if req["format"] in ("PDF", "EPS") and any(
+                getattr(ax, "images", None) for ax in figure.axes
+            ):
+                preflight["limitations"].append(
+                    "内嵌位图由 matplotlib 后端按导出 dpi 重采样写入"
+                    "（插值放大不恢复原生细节，如实声明）；有效分辨率以落盘文件实测为准"
+                )
             audit = _audit_document(
                 req, req_path, plot_path, target, measured, ops, preflight
             )
             audit["layout_analysis"] = layout
+            audit["missing_glyphs"] = glyph_report
         finally:
             try:
                 plt.close(figure)

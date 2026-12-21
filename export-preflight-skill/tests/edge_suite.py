@@ -277,6 +277,29 @@ def main() -> int:
             min_line_width_pt=0.5, dpi=300, width_mm=89),
         "make_figure_image", independent=independent_eps))
 
+    # 12c. 复杂版式：多子图+共享色条+多列图例+等高线+总标题（任务书点名）
+    results.append(run_case(
+        "complex_pdf", base_req(
+            file_name="FigC1.pdf", format="PDF", fonts="embed",
+            min_line_width_pt=0.5, transparency_allowed=False, width_mm=170),
+        "make_figure_complex", independent=independent_pdf_text_extractable))
+    results.append(run_case(
+        "complex_pdf_narrow", base_req(
+            file_name="FigC2.pdf", format="PDF", fonts="embed",
+            min_line_width_pt=0.5, transparency_allowed=False, width_mm=85),
+        "make_figure_complex", independent=independent_pdf_text_extractable))
+    results.append(run_case(
+        "complex_tiff", base_req(
+            file_name="FigC3.tif", format="TIFF", dpi=600, color_mode="RGB",
+            compression="LZW", fonts=None, min_line_width_pt=None,
+            transparency_allowed=False, width_mm=170),
+        "make_figure_complex", independent=independent_tiff))
+    results.append(run_case(
+        "complex_eps", base_req(
+            file_name="FigC4.eps", format="EPS", fonts="embed",
+            min_line_width_pt=0.5, transparency_allowed=False, width_mm=170),
+        "make_figure_complex", independent=independent_eps))
+
     # 12. 缺字检测：CJK 文字在 DejaVu 下无字形——管线应检测并尝试回退字体，
     #     覆盖率取决于本机字体；只验证管线不崩且报告如实（不强制 all_pass）
     root = RUNS / "missing_glyph_cjk"

@@ -1,0 +1,90 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "title": "deck_plan.json schema (paper-to-academic-ppt)",
+  "type": "object",
+  "required": ["schema_version", "case_id", "slides"],
+  "additionalProperties": true,
+  "properties": {
+    "schema_version": {"type": "string"},
+    "case_id": {"type": "string", "minLength": 1},
+    "language": {"type": "string", "description": "en | zh | ...; controls run lang and CJK font handling"},
+    "audience": {"type": "string"},
+    "duration_minutes": {"type": ["number", "null"]},
+    "deck_title": {"type": "string"},
+    "mode": {"type": "string", "enum": ["create_from_template", "adapt_starting_deck", "create_default", "unspecified"]},
+    "slides": {
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "type": "object",
+        "required": ["slide_number", "role", "headline"],
+        "additionalProperties": true,
+        "properties": {
+          "slide_number": {"type": "integer", "minimum": 1},
+          "role": {"type": "string", "description": "title | background | problem | method | results | analysis | limitations | conclusion | references"},
+          "layout": {"type": ["integer", "string", "null"], "description": "index into template_spec.layouts, or layout name; null = auto by role"},
+          "headline": {"type": "string", "description": "one concrete declarative assertion; not a section label"},
+          "bullets": {
+            "type": "array",
+            "items": {"type": ["string", "object"],
+                      "properties": {"text": {"type": "string"}, "level": {"type": "integer", "minimum": 0, "maximum": 2}}}
+          },
+          "figure": {
+            "type": ["object", "null"],
+            "properties": {
+              "asset_path": {"type": "string", "description": "real extracted image file under /app/work/assets"},
+              "paper_ref": {"type": "string", "description": "true label, e.g. 'Figure 2'"},
+              "caption": {"type": "string"},
+              "kind": {"type": "string", "enum": ["experimental_data", "schematic_diagram", "unknown"]},
+              "max_height_in": {"type": "number"}
+            }
+          },
+          "table": {
+            "type": ["object", "null"],
+            "properties": {
+              "headers": {"type": "array", "items": {"type": "string"}},
+              "rows": {"type": "array", "items": {"type": "array"}},
+              "note": {"type": "string"},
+              "highlight_row": {"type": ["integer", "null"], "description": "1-based data row to bold"}
+            }
+          },
+          "notes": {
+            "type": "object",
+            "properties": {
+              "transition": {"type": "string"},
+              "talking_points": {"type": "string"},
+              "emphasis": {"type": "string"},
+              "qa_backup": {"type": "string"}
+            }
+          },
+          "evidence": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "required": ["doc_id", "page"],
+              "properties": {
+                "doc_id": {"type": "string"},
+                "section": {"type": ["string", "null"]},
+                "page": {"type": "integer", "minimum": 1},
+                "figure_id": {"type": ["string", "null"], "description": "canonical 'fig:N' from paper_evidence.json"},
+                "table_id": {"type": ["string", "null"], "description": "canonical 'table:N'"},
+                "usage": {"type": "string", "enum": ["quantitative_result", "context_diagram", "supporting_text", "prior_work", "limitation"]},
+                "quote": {"type": "string", "description": "verbatim text from the cited page (whitespace-flexible match)"},
+                "numeric_claims": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "required": ["text"],
+                    "properties": {"text": {"type": "string"}, "unit": {"type": ["string", "null"]}}
+                  }
+                }
+              }
+            }
+          },
+          "duration_sec": {"type": ["number", "null"]},
+          "target_slide_index": {"type": ["integer", "null"], "description": "adapt mode: 0-based existing slide to edit in place"}
+        }
+      }
+    }
+  }
+}

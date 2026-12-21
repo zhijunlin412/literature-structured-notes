@@ -129,3 +129,33 @@ def make_figure_cjk_missing():
     ax.set_title("锂电池循环性能")
     ax.legend()
     return fig
+
+
+def make_figure_complex():
+    """多子图 + 共享颜色条 + 多列图例 + 等高线 + 总标题（任务书点名的复杂版式）。"""
+    import matplotlib.pyplot as plt
+
+    rng = np.random.default_rng(3)
+    x = np.linspace(-2, 2, 120)
+    y = np.linspace(-2, 2, 100)
+    X, Y = np.meshgrid(x, y)
+    Z1 = np.exp(-(X ** 2 + Y ** 2))
+    Z2 = np.exp(-((X - 0.7) ** 2 + (Y - 0.5) ** 2) * 2)
+
+    fig, axes = plt.subplots(2, 2, figsize=(7.2, 5.6))
+    im = axes[0, 0].imshow(Z1, extent=(-2, 2, -2, 2), origin="lower", cmap="viridis")
+    axes[0, 0].set_title("heatmap $\\rho(x,y)$")
+    cs = axes[0, 1].contour(X, Y, Z2, levels=6, linewidths=0.3, colors="k")
+    axes[0, 1].clabel(cs, fontsize=7)
+    axes[0, 1].set_title("contour")
+    for k in range(3):
+        axes[1, 0].plot(x, np.sin(x * (k + 1)), lw=0.4, label=f"mode {k}")
+    axes[1, 0].legend(ncol=3, fontsize=8, loc="upper center",
+                      bbox_to_anchor=(0.5, 1.25))
+    axes[1, 0].set_title("modes")
+    axes[1, 1].bar(range(6), rng.uniform(0.5, 1.5, 6), width=0.55,
+                   edgecolor="black", linewidth=0.25)
+    axes[1, 1].set_title("bars")
+    fig.colorbar(im, ax=axes, shrink=0.8, label="density")
+    fig.suptitle("multi-panel summary with colorbar and wide legend")
+    return fig

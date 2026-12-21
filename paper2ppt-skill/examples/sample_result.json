@@ -1,0 +1,385 @@
+{
+  "is_illustrative_example": true,
+  "note": "Illustrative synthetic example for documentation only; not a formal Harbor case, not run on organizer materials, not a precomputed answer.",
+  "schema_version": "1.0",
+  "case_id": "synthetic-demo-001",
+  "status": "partial",
+  "status_reason": "pptx built but render_status='partial_missing_renderer'",
+  "deliverables": {
+    "pptx_path": "/app/output/presentation.pptx",
+    "pdf_path": null,
+    "slide_images": [],
+    "evidence_map_path": "/app/output/evidence_map.json",
+    "deck_plan_path": "/app/work/deck_plan.json",
+    "build_report_path": "/app/work/build_report.json",
+    "render_audit_path": "/app/work/render_audit.json"
+  },
+  "sources": [
+    {
+      "doc_id": "doc_0",
+      "path": "/input/paper.pdf",
+      "format": "pdf",
+      "sha256": "3d39b4f624cf3b097033edc9cdb99efc8d5892c4413ce207209d70f1b119f37e",
+      "status": "ok",
+      "extractor_used": "pdftotext"
+    }
+  ],
+  "evidence_map": [
+    {
+      "slide_index": 0,
+      "slide_number": 1,
+      "role": "title",
+      "headline": "Adaptive block pruning cuts 64K prefill latency by 38%",
+      "evidence": [
+        {
+          "doc_id": "doc_0",
+          "section": "Abstract",
+          "page": 1,
+          "usage": "supporting_text",
+          "quote": "reduces 64K prefill latency by 38%",
+          "numeric_claims": [
+            {
+              "text": "38%",
+              "unit": "%"
+            }
+          ]
+        }
+      ],
+      "cited_figures": [],
+      "cited_tables": []
+    },
+    {
+      "slide_index": 1,
+      "slide_number": 2,
+      "role": "problem",
+      "headline": "Static sliding windows miss long-range dependencies at 64K",
+      "evidence": [
+        {
+          "doc_id": "doc_0",
+          "section": "1",
+          "page": 1,
+          "usage": "supporting_text",
+          "quote": "Existing static sliding windows miss long-range dependencies at 64K tokens"
+        }
+      ],
+      "cited_figures": [],
+      "cited_tables": []
+    },
+    {
+      "slide_index": 2,
+      "slide_number": 3,
+      "role": "method",
+      "headline": "A lightweight scorer keeps the top-30% blocks per head",
+      "evidence": [
+        {
+          "doc_id": "doc_0",
+          "section": "3",
+          "page": 2,
+          "figure_id": "fig:1",
+          "usage": "context_diagram",
+          "quote": "keeps the top 30% blocks",
+          "numeric_claims": [
+            {
+              "text": "30%",
+              "unit": "%"
+            }
+          ]
+        }
+      ],
+      "cited_figures": [
+        "fig:1"
+      ],
+      "cited_tables": []
+    },
+    {
+      "slide_index": 3,
+      "slide_number": 4,
+      "role": "results",
+      "headline": "82.6% F1 at 130 ms — parity with dense at 62% of its latency",
+      "evidence": [
+        {
+          "doc_id": "doc_0",
+          "section": "4",
+          "page": 4,
+          "figure_id": "fig:2",
+          "usage": "quantitative_result",
+          "quote": "improves F1 by 1.2 points over H2O and cuts latency by 38%",
+          "numeric_claims": [
+            {
+              "text": "82.6%",
+              "unit": "%"
+            },
+            {
+              "text": "130 ms",
+              "unit": "ms"
+            }
+          ]
+        }
+      ],
+      "cited_figures": [
+        "fig:2"
+      ],
+      "cited_tables": []
+    },
+    {
+      "slide_index": 4,
+      "slide_number": 5,
+      "role": "limitations",
+      "headline": "English-only evaluation and a sensitive block-size knob",
+      "evidence": [
+        {
+          "doc_id": "doc_0",
+          "section": "5",
+          "page": 5,
+          "usage": "supporting_text",
+          "quote": "We evaluate English benchmarks only"
+        }
+      ],
+      "cited_figures": [],
+      "cited_tables": []
+    }
+  ],
+  "speaker_notes_summary": [
+    {
+      "slide_index": 0,
+      "slide_number": 1,
+      "has_notes": true,
+      "jaccard_with_slide": 0.0968,
+      "ngram4_overlap_with_slide": 0.0
+    },
+    {
+      "slide_index": 1,
+      "slide_number": 2,
+      "has_notes": true,
+      "jaccard_with_slide": 0.0339,
+      "ngram4_overlap_with_slide": 0.0
+    },
+    {
+      "slide_index": 2,
+      "slide_number": 3,
+      "has_notes": true,
+      "jaccard_with_slide": 0.1132,
+      "ngram4_overlap_with_slide": 0.0
+    },
+    {
+      "slide_index": 3,
+      "slide_number": 4,
+      "has_notes": true,
+      "jaccard_with_slide": 0.1296,
+      "ngram4_overlap_with_slide": 0.0
+    },
+    {
+      "slide_index": 4,
+      "slide_number": 5,
+      "has_notes": true,
+      "jaccard_with_slide": 0.0667,
+      "ngram4_overlap_with_slide": 0.0
+    }
+  ],
+  "validation_summary": {
+    "valid": true,
+    "error_count": 0,
+    "warning_count": 1,
+    "issues": [
+      {
+        "code": "ROLE_COVERAGE",
+        "severity": "warning",
+        "slide_number": null,
+        "message": "standard deck (max_slides>5) is missing required roles: conclusion",
+        "detail": {
+          "missing": [
+            "conclusion"
+          ],
+          "required_order": [
+            "title",
+            "problem",
+            "method",
+            "results",
+            "conclusion"
+          ]
+        }
+      }
+    ]
+  },
+  "audit_metrics": {
+    "pptx_checks": {
+      "file": "/app/output/presentation.pptx",
+      "file_exists": true,
+      "file_size_bytes": 37316,
+      "valid_archive": true,
+      "slide_count": 5,
+      "slide_size": {
+        "cx": 12192000,
+        "cy": 6858000
+      },
+      "unused_placeholders": [],
+      "out_of_bounds": [],
+      "negative_coords": [],
+      "text_overlaps_estimated": [],
+      "footer_collisions": [],
+      "aspect_distortions": [],
+      "min_font_pt": {
+        "body": 10.5,
+        "title": 28.0
+      },
+      "ea_font_ok": true,
+      "ea_font_violations": [],
+      "notes_coverage": 1.0,
+      "notes_missing_slides": [],
+      "title_vertical_drift_in": 0.0
+    },
+    "render_status": "partial_missing_renderer",
+    "pdf_page_count": null,
+    "file_size_bytes": 37316,
+    "slide_count": 5
+  },
+  "rendered_previews": {
+    "render_status": "partial_missing_renderer",
+    "pdf_path": null,
+    "slide_images": [],
+    "blank_slides": [],
+    "clipped_slides": [],
+    "pdf_page_count": null
+  },
+  "template_inheritance": {
+    "template_used": "/input/template.pptx",
+    "kind": "template",
+    "layouts_used": [
+      "Title Slide",
+      "Title and Content"
+    ],
+    "theme_fonts": {
+      "major": "Calibri Light",
+      "minor": "Calibri",
+      "ea_major": null,
+      "ea_minor": "Noto Sans CJK SC"
+    },
+    "slide_size": {
+      "cx": 12192000,
+      "cy": 6858000,
+      "aspect": "16:9"
+    }
+  },
+  "change_records": [
+    {
+      "kind": "build_deck",
+      "target": "/app/output/presentation.pptx",
+      "detail": "built 5 new slides",
+      "reason": "deck_plan.json"
+    },
+    {
+      "kind": "deliverable_written",
+      "target": "/app/output/evidence_map.json",
+      "detail": "standalone evidence_map.json derived from deck_plan",
+      "reason": "contract/deliverable completeness"
+    },
+    {
+      "kind": "result_finalized",
+      "target": "/app/output/result.json",
+      "detail": "final result.json assembled (status=partial)",
+      "reason": "pipeline finalization"
+    }
+  ],
+  "uncertainty": [
+    {
+      "code": "FC_LIST_UNAVAILABLE",
+      "severity": "info",
+      "message": "fc-list binary not found; font enumeration skipped",
+      "scope": "capabilities.fonts",
+      "stage": "preflight"
+    },
+    {
+      "code": "MISSING_RENDERER",
+      "severity": "warning",
+      "message": "no soffice/libreoffice found (env OFFICE_RENDERER, PATH, common paths); static checks completed, no PDF/PNG previews produced",
+      "stage": "render_audit"
+    }
+  ],
+  "artifacts": [
+    {
+      "path": "/app/output/evidence_map.json",
+      "bytes": 2917,
+      "sha256": "8d6c053cf09b3d6513016873eec6935065d0632e46f230f1cbe5931fe82e60bc"
+    },
+    {
+      "path": "/app/output/presentation.pptx",
+      "bytes": 37316,
+      "sha256": "c21017a7e00019a69bafe37314fc6d470a6bb1b03d4470fd05f6c7014d0d0094"
+    }
+  ],
+  "input_provenance": {
+    "case": {
+      "path": "/input/case.json",
+      "sha256": "b717d3d769c52e20902dc05f4541390f651c5f1fc0b679e50c1aa2cc4dc8383b",
+      "present": true
+    },
+    "task": {
+      "path": "/input/task.md",
+      "sha256": "c4050ccae737f3e837ee54e967442a414a07f128d032a0a9d5f1f381c5dee197",
+      "present": true
+    },
+    "inputs_inventory": [
+      {
+        "path": "/input/case.json",
+        "relative_path": "case.json",
+        "bytes": 588,
+        "sha256": "b717d3d769c52e20902dc05f4541390f651c5f1fc0b679e50c1aa2cc4dc8383b"
+      },
+      {
+        "path": "/input/paper.pdf",
+        "relative_path": "paper.pdf",
+        "bytes": 44594,
+        "sha256": "59e90bb0c46fc09dddc9165970533fae5373bc0673d3493976826c2669179d19"
+      },
+      {
+        "path": "/input/task.md",
+        "relative_path": "task.md",
+        "bytes": 181,
+        "sha256": "c4050ccae737f3e837ee54e967442a414a07f128d032a0a9d5f1f381c5dee197"
+      },
+      {
+        "path": "/input/template.pptx",
+        "relative_path": "template.pptx",
+        "bytes": 7459,
+        "sha256": "09073a53dc9029c8b76220477e55612ee0aa367488e424ab15ca5287877f1b17"
+      }
+    ]
+  },
+  "contract_coverage": {
+    "fields": [
+      "case_id",
+      "status",
+      "pptx_path",
+      "deliverables",
+      "sources",
+      "evidence_map",
+      "speaker_notes_summary",
+      "uncertainty",
+      "change_records"
+    ],
+    "present": [
+      "case_id",
+      "status",
+      "pptx_path",
+      "deliverables",
+      "sources",
+      "evidence_map",
+      "speaker_notes_summary",
+      "uncertainty",
+      "change_records"
+    ],
+    "missing": []
+  },
+  "run_meta": {
+    "skill_name": "paper-to-academic-ppt",
+    "skill_version": "1.0.0",
+    "python": "3.12.14",
+    "engine": "ooxml-stdlib",
+    "renderer": null,
+    "timings": {
+      "finalized_at": "2026-12-21T13:57:16Z"
+    },
+    "skill_dir": "<local-path>"
+  },
+  "pptx_path": "/app/output/presentation.pptx"
+}

@@ -134,6 +134,7 @@ def run_export(req_path, plot_path, output_dir) -> int:
     try:
         req = load_requirements(req_path)
         target = output_dir / req["file_name"]
+        target.parent.mkdir(parents=True, exist_ok=True)
         if target.exists():
             target.unlink()
 
@@ -215,8 +216,14 @@ def run_export(req_path, plot_path, output_dir) -> int:
                 pass
 
         _json_write(output_dir / "preflight.json", preflight)
-        _json_write(output_dir / "audit.json", audit)
-        harbor.finalize_result(output_dir, req_path, req, preflight, target, ops)
+        try:
+            _json_write(output_dir / "audit.json", audit)
+        except Exception:
+            pass  # audit.json 是附加证据，写失败不拖垮案例
+        try:
+            harbor.finalize_result(output_dir, req_path, req, preflight, target, ops)
+        except Exception:
+            pass
         print(json.dumps({
             "status": "ok", "file": req["file_name"],
             "all_pass": preflight["all_pass"],

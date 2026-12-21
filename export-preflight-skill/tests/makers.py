@@ -115,3 +115,17 @@ def make_figure_polluted():
     ax.legend()
     fig.tight_layout()
     return fig
+
+
+def make_figure_cjk_missing():
+    """含 CJK 文字的图稿：DejaVu 无中文字形，触发缺字检测与回退。"""
+    import matplotlib.pyplot as plt
+
+    x = np.arange(5)
+    fig, ax = plt.subplots(figsize=(6.0, 4.0))
+    ax.plot(x, x ** 2, lw=0.6, label="capacity")
+    ax.set_xlabel("循环次数")
+    ax.set_ylabel("放电比容量 (mAh/g)")
+    ax.set_title("锂电池循环性能")
+    ax.legend()
+    return fig

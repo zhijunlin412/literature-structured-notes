@@ -1,0 +1,218 @@
+{
+  "tool": {
+    "name": "export_artwork",
+    "version": "1.3.0"
+  },
+  "environment": {
+    "python": "3.12.14",
+    "matplotlib": "3.11.2",
+    "pillow": "12.3.0",
+    "pymupdf": null,
+    "pdf_inspection_engine": null
+  },
+  "inputs": {
+    "requirements": {
+      "name": "要求_示例A.json",
+      "sha256": "dcd2359d740294d29869b5ef5141a8548f52918a4a9bd370913c88f644493a36"
+    },
+    "plot_script": {
+      "name": "fig_example.py",
+      "sha256": "3fb03ba74059a0725a4805ede7917cb5f8f79cdb225d4edd1065bcd35c7250df"
+    }
+  },
+  "normalized_requirements": {
+    "journal": "Journal of Example Electrochemistry",
+    "file_name": "Figure2.tif",
+    "format": "TIFF",
+    "width_mm": 85.0,
+    "max_height_mm": 230.0,
+    "dpi": 600,
+    "color_mode": "RGB",
+    "compression": "LZW",
+    "transparency_allowed": false,
+    "fonts": null,
+    "min_line_width_pt": null,
+    "max_file_size_mb": 20.0
+  },
+  "requirement_mapping": [
+    {
+      "source_key": "journal",
+      "canonical": "journal"
+    },
+    {
+      "source_key": "file_name",
+      "canonical": "file_name"
+    },
+    {
+      "source_key": "format",
+      "canonical": "format"
+    },
+    {
+      "source_key": "width_mm",
+      "canonical": "width_mm"
+    },
+    {
+      "source_key": "max_height_mm",
+      "canonical": "max_height_mm"
+    },
+    {
+      "source_key": "dpi",
+      "canonical": "dpi"
+    },
+    {
+      "source_key": "color_mode",
+      "canonical": "color_mode"
+    },
+    {
+      "source_key": "compression",
+      "canonical": "compression"
+    },
+    {
+      "source_key": "transparency_allowed",
+      "canonical": "transparency_allowed"
+    },
+    {
+      "source_key": "fonts",
+      "canonical": "fonts"
+    },
+    {
+      "source_key": "min_line_width_pt",
+      "canonical": "min_line_width_pt"
+    },
+    {
+      "source_key": "max_file_size_mb",
+      "canonical": "max_file_size_mb"
+    }
+  ],
+  "warnings": [],
+  "presentation_operations": [
+    {
+      "operation": "set_figure_size",
+      "original_size_in": [
+        6.4,
+        4.2
+      ],
+      "target_width_mm": 85.0,
+      "target_height_mm": 55.78125,
+      "aspect_preserved": true,
+      "height_cap_binding": false,
+      "note": null,
+      "scientific_data_modified": false
+    },
+    {
+      "operation": "flatten_transparency_on_background",
+      "background_rgb": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "artists_flattened": 8,
+      "formula": "c_out = alpha*c + (1-alpha)*background, alpha -> 1",
+      "scientific_data_modified": false
+    },
+    {
+      "operation": "recenter_axes_for_text_clearance",
+      "shift_fraction": [
+        0.031287,
+        -0.011187
+      ],
+      "reason": "文字块整体偏离画布中心，平移 Axes 使文字块居中",
+      "canvas_size_unchanged": true,
+      "scientific_data_modified": false
+    },
+    {
+      "operation": "shrink_axes_for_text_clearance",
+      "scale": 0.75756,
+      "reason": "文字越出画布，等比内缩 Axes 以纳入画布",
+      "remaining_overflow": 1,
+      "canvas_size_unchanged": true,
+      "scientific_data_modified": false
+    },
+    {
+      "operation": "shrink_fonts_for_text_clearance",
+      "font_scale": 0.990306,
+      "reason": "文字越出画布且 Axes 内缩不足，按比例缩小字号以纳入画布",
+      "remaining_overflow": 0,
+      "canvas_size_unchanged": true,
+      "scientific_data_modified": false
+    },
+    {
+      "operation": "quantize_canvas_to_native_pixels",
+      "target_pixels": [
+        2008,
+        1318
+      ],
+      "quantized_mm": [
+        85.005333,
+        55.795333
+      ],
+      "pixel_interpolation_or_detail_upscaling": false
+    },
+    {
+      "operation": "export_tiff",
+      "dpi": 600,
+      "color_mode": "RGB",
+      "compression": "LZW",
+      "color_conversion": "RGBA->白底拼合->RGB",
+      "dpi_tag_written": true,
+      "detail_upscaling": false
+    }
+  ],
+  "target": {
+    "file_name": "Figure2.tif",
+    "bytes": 244602,
+    "sha256": "9423f943a5a38b9e98f8ff263e14480f9dd143f8f9004a0df5fe03818307e10d"
+  },
+  "independent_measurements": {
+    "container": "TIFF",
+    "errors": [],
+    "signature_valid": true,
+    "pil_format": "TIFF",
+    "width_px": 2008,
+    "height_px": 1318,
+    "pil_mode": "RGB",
+    "n_frames": 1,
+    "compression_tag": 5,
+    "dpi_x": 600.0,
+    "dpi_y": 600.0,
+    "readable": true,
+    "page_count": 1,
+    "nonblank": true,
+    "compression": "LZW",
+    "color_mode": "RGB",
+    "alpha_channel_present": false,
+    "width_mm": 85.005,
+    "height_mm": 55.795
+  },
+  "all_pass": true,
+  "honesty_notes": [
+    "所有通过结论来自对落盘文件的重新打开与实测，不采用内存声明值。",
+    "未在任何第三方投稿/排版软件中实际验证兼容性，不作此类声称。",
+    "内嵌位图未做插值放大或细节伪造；低原生分辨率会如实导致 dpi 检查失败。"
+  ],
+  "layout_analysis": {
+    "text_count": 15,
+    "canvas_px": [
+      334.0,
+      219.0
+    ],
+    "text_union_px": [
+      19.1,
+      4.6,
+      304.2,
+      219.4
+    ],
+    "overflow_texts": [],
+    "overflow_count": 0,
+    "overlap_max_ratio": 0.0,
+    "overlap_threshold": 0.15,
+    "overlap_pairs": [],
+    "overlap_pair_count": 0,
+    "measurement_basis": "matplotlib 渲染器对源图稿的版面实测；矢量导出与该布局一致，栅格导出为该布局的像素化"
+  },
+  "missing_glyphs": {
+    "checked": 25,
+    "fixed_texts": [],
+    "still_missing": []
+  }
+}

@@ -526,9 +526,10 @@ def _para(text, lang, sz, latin_font, ea_font, level=0, bullet=True, bold=False,
           color=None, bullet_color=None):
     p = _el("a:p")
     ppr = _sub(p, "a:pPr", {"lvl": str(int(level))})
+    _sub(ppr, "a:spcAft").append(_el("a:spcPts", {"val": "600" if level == 0 else "300"}))
     if bullet:
-        ppr.set("marL", "342900" if level == 0 else "742950")
-        ppr.set("indent", "-342900" if level == 0 else "-257175")
+        ppr.set("marL", "274320" if level == 0 else "628650")
+        ppr.set("indent", "-274320" if level == 0 else "-228600")
         if bullet_color:
             buclr = _sub(ppr, "a:buClr")
             _sub(buclr, "a:srgbClr", {"val": bullet_color})
@@ -1068,6 +1069,38 @@ def build_from_plan(plan_path, template_spec_path, out_pptx, work_dir,
                     return (int(ph["x"]), int(ph["y"]), int(ph["cx"]), int(ph["cy"]))
         return default_body_box()
 
+    # ---- layout-first grid (decor path) ------------------------------------
+    def grid_regions(top_in):
+        """Partition the slide into aligned regions BEFORE content is placed.
+        Everything downstream reads boxes from this grid, so text, figures,
+        tables, captions and page numbers share margins, columns and tops."""
+        m = int(0.55 * EMU)
+        top = int(top_in * EMU)
+        bot = footer_y - int(0.40 * EMU)
+        height = max(int(1.0 * EMU), bot - top)
+        gutter = int(0.45 * EMU)
+        full_w = slide_cx - 2 * m
+        col_w = (full_w - gutter) // 2
+        return {
+            "full": (m, top, full_w, height),
+            "left": (m, top, col_w, height),
+            "right": (m + col_w + gutter, top, col_w, height),
+            "text_top": (m, top, full_w, int(height * 0.40)),
+            "table_bot": (m, top + int(height * 0.40) + int(0.14 * EMU), full_w,
+                          int(height * 0.60) - int(0.14 * EMU)),
+            "left_top": (m, top, col_w, int(height * 0.55)),
+            "left_bot": (m, top + int(height * 0.55) + int(0.14 * EMU), col_w,
+                         int(height * 0.45) - int(0.14 * EMU)),
+        }
+
+    def region_capacity(box):
+        """Conservative character budget for a region at 16pt body text."""
+        w_in = box[2] / float(EMU)
+        h_in = box[3] / float(EMU)
+        cpl = max(8.0, w_in / 0.118)
+        lines = max(1.0, h_in / 0.34)
+        return int(cpl * lines * 0.85)
+
     ids = _Ids(100)
     built = 0
     used_layout_names = []
@@ -1120,7 +1153,7 @@ def build_from_plan(plan_path, template_spec_path, out_pptx, work_dir,
 
     next_sld_id_holder = [next_sld_id]
 
-    def add_picture(plan_slide, tree, images, lay):
+    def add_picture(plan_slide, tree, images, lay, region=None):
         fig = plan_slide.get("figure") or {}
         asset = fig.get("asset_path")
         if not asset:
@@ -1147,18 +1180,26 @@ def build_from_plan(plan_path, template_spec_path, out_pptx, work_dir,
         rid_img = "rIdImg%d" % mnum
         images.append((rid_img, media_part))
         size = image_size(apath) or (4, 3)
-        bx, by, bcx, bcy = content_box(lay)
-        max_h = min(int(float(fig.get("max_height_in") or 3.2) * EMU),
-                    footer_y - by - int(0.3 * EMU))
-        max_h = max(int(1.0 * EMU), max_h)
-        if plan_slide.get("bullets"):
-            fx = bx + int(bcx * 0.52)
-            fw, fh = _fit_box(size[0], size[1], int(bcx * 0.46), max_h)
-            fy = by + max(0, (bcy - fh) // 2)
+        if region is not None:
+            # grid path: figure occupies its region, top-aligned, caption below
+            cap_h = int(0.62 * EMU)
+            fw, fh = _fit_box(size[0], size[1], region[2],
+                              max(int(0.9 * EMU), region[3] - cap_h))
+            fx = region[0] + max(0, (region[2] - fw) // 2)
+            fy = region[1]
         else:
-            fw, fh = _fit_box(size[0], size[1], bcx, max_h)
-            fx = bx + max(0, (bcx - fw) // 2)
-            fy = by + max(0, (bcy - fh) // 3)
+            bx, by, bcx, bcy = content_box(lay)
+            max_h = min(int(float(fig.get("max_height_in") or 3.2) * EMU),
+                        footer_y - by - int(0.3 * EMU))
+            max_h = max(int(1.0 * EMU), max_h)
+            if plan_slide.get("bullets"):
+                fx = bx + int(bcx * 0.52)
+                fw, fh = _fit_box(size[0], size[1], int(bcx * 0.46), max_h)
+                fy = by + max(0, (bcy - fh) // 2)
+            else:
+                fw, fh = _fit_box(size[0], size[1], bcx, max_h)
+                fx = bx + max(0, (bcx - fw) // 2)
+                fy = by + max(0, (bcy - fh) // 3)
         if fy + fh > footer_y:
             fh = max(int(0.8 * EMU), footer_y - fy - int(0.1 * EMU))
             fw = int(fh * (float(size[0]) / float(size[1])))
@@ -1180,13 +1221,16 @@ def build_from_plan(plan_path, template_spec_path, out_pptx, work_dir,
                                   {"bold": True, "color": decor.accent}))
             if caption:
                 cap_paras.append((caption, 0, False, {"color": decor.gray}))
-            cap_box = (fx, min(fy + fh + int(0.10 * EMU), footer_y - int(0.5 * EMU)),
-                       fw, int(0.5 * EMU))
+            cap_x = region[0] if region is not None else fx
+            cap_w = region[2] if region is not None else fw
+            cap_box = (cap_x,
+                       min(fy + fh + int(0.10 * EMU), footer_y - int(0.5 * EMU)),
+                       cap_w, int(0.5 * EMU))
             tree.append(_textbox_sp(ids.next(), "Figure caption", cap_box,
                                     cap_paras, lang, 1100, latin_font, ea_font))
         return media_part
 
-    def add_table(plan_slide, tree, lay):
+    def add_table(plan_slide, tree, lay, region=None):
         tbl = plan_slide.get("table") or {}
         headers = tbl.get("headers") or []
         rows = [list(r) for r in (tbl.get("rows") or [])]
@@ -1199,10 +1243,15 @@ def build_from_plan(plan_path, template_spec_path, out_pptx, work_dir,
             report["warnings"].append(
                 "table on slide %s truncated to 12 rows; remainder belongs in notes"
                 % plan_slide.get("slide_number"))
-        bx, by, bcx, bcy = content_box(lay)
-        nrows = (1 if headers else 0) + len(rows)
-        th = min(bcy, int(nrows * 0.42 * EMU))
-        ty = by if not plan_slide.get("bullets") else by + int(bcy * 0.45)
+        if region is not None:
+            bx, ty, bcx, region_h = region
+            nrows = (1 if headers else 0) + len(rows)
+            th = min(region_h, int(nrows * 0.42 * EMU))
+        else:
+            bx, by, bcx, bcy = content_box(lay)
+            nrows = (1 if headers else 0) + len(rows)
+            th = min(bcy, int(nrows * 0.42 * EMU))
+            ty = by if not plan_slide.get("bullets") else by + int(bcy * 0.45)
         if ty + th > footer_y:
             th = max(int(0.5 * EMU), footer_y - ty - int(0.1 * EMU))
         tree.append(_table_frame(ids.next(), "Table", (bx, ty, bcx, th),
@@ -1283,6 +1332,7 @@ def build_from_plan(plan_path, template_spec_path, out_pptx, work_dir,
             role = str(sp_plan.get("role") or "").lower()
             headline = str(sp_plan.get("headline") or "").strip()
             slide_index = sp_plan.get("slide_number") or (built + 1)
+            slide_top_in = 1.30  # grid top; tab branch recomputes below
             if decor.enabled and role in ("title", "closing", "thanks"):
                 # cover / closing: full-width accent band
                 tree.append(_rect_sp(ids.next(), "Cover band",
@@ -1356,25 +1406,26 @@ def build_from_plan(plan_path, template_spec_path, out_pptx, work_dir,
                 tab_w = int((0.18 + text_w_in + 0.25) * EMU)
                 tab_w = max(int(2.2 * EMU), min(tab_w, slide_cx - int(0.9 * EMU)))
                 tree.append(_rect_sp(ids.next(), "Title tab",
-                                     (int(0.45 * EMU), int(0.30 * EMU), tab_w,
+                                     (int(0.55 * EMU), int(0.30 * EMU), tab_w,
                                       int(tab_h * EMU)),
                                      fill_hex=decor.accent, rounded=True))
                 tree.append(_textbox_sp(
                     ids.next(), "Tab title",
-                    (int(0.63 * EMU), int(0.30 * EMU) + int(0.07 * EMU),
+                    (int(0.73 * EMU), int(0.30 * EMU) + int(0.07 * EMU),
                      int(text_w_in * EMU), int((tab_h - 0.14) * EMU)),
                     [(headline, 0, False, {"bold": True, "color": "FFFFFF"})],
                     lang, tsz, latin_font, ea_font))
                 tree.append(_rect_sp(ids.next(), "Title rule",
-                                     (int(0.45 * EMU),
+                                     (int(0.55 * EMU),
                                       int((0.30 + tab_h + 0.12) * EMU),
-                                      slide_cx - int(0.9 * EMU), int(0.022 * EMU)),
+                                      slide_cx - int(1.1 * EMU), int(0.022 * EMU)),
                                      fill_hex=decor.tint2))
+                slide_top_in = tab_h + 0.60  # rule bottom + gap
             if decor.enabled and role not in ("title", "closing", "thanks",
                                               "section"):
                 tree.append(_textbox_sp(
                     ids.next(), "Page number",
-                    (slide_cx - int(1.3 * EMU), footer_y - int(0.30 * EMU),
+                    (slide_cx - int(1.40 * EMU), footer_y - int(0.30 * EMU),
                      int(0.85 * EMU), int(0.26 * EMU)),
                     [("%s / %s" % (slide_index, len(slides)), 0, False,
                       {"color": decor.gray, "align": "r"})],
@@ -1412,40 +1463,61 @@ def build_from_plan(plan_path, template_spec_path, out_pptx, work_dir,
             has_fig = bool(sp_plan.get("figure")
                            and (sp_plan.get("figure") or {}).get("asset_path"))
             has_tbl = bool(sp_plan.get("table"))
+            regs = grid_regions(slide_top_in) if (
+                decor.enabled and role not in ("title", "closing", "thanks",
+                                               "section")) else None
             if paras:
-                cap = 400
-                for ph in (lay.get("placeholders") or []) if lay else []:
-                    if ph.get("type") in ("body", "obj"):
-                        cap = int(ph.get("estimated_max_chars") or cap)
-                        break
+                if regs is not None:
+                    # grid path: the region decides the box and the budget
+                    if has_fig and has_tbl:
+                        bbox = regs["left_top"]
+                    elif has_fig:
+                        bbox = regs["left"]
+                    elif has_tbl:
+                        bbox = regs["text_top"]
+                    else:
+                        bbox = regs["full"]
+                    cap = region_capacity(bbox)
+                    bsz_base = 1600
+                else:
+                    cap = 400
+                    for ph in (lay.get("placeholders") or []) if lay else []:
+                        if ph.get("type") in ("body", "obj"):
+                            cap = int(ph.get("estimated_max_chars") or cap)
+                            break
+                    bsz_base = 1800
+                    bbox = None
                 total_chars = sum(len(p[0]) for p in paras)
                 eff_cap = cap
-                if has_fig:
-                    eff_cap = int(cap * 0.5)
-                if has_tbl:
-                    eff_cap = int(cap * 0.45)
-                bsz = 1800
-                for limit, size in ((eff_cap, 1800), (eff_cap * 1.3, 1400),
-                                    (eff_cap * 1.7, 1200), (eff_cap * 2.2, 1100)):
+                if regs is None:
+                    if has_fig:
+                        eff_cap = int(cap * 0.5)
+                    if has_tbl:
+                        eff_cap = int(cap * 0.45)
+                bsz = bsz_base
+                for limit, size in ((eff_cap, bsz_base),
+                                    (int(eff_cap * 1.3), 1400),
+                                    (int(eff_cap * 1.7), 1200),
+                                    (int(eff_cap * 2.2), 1100)):
                     if total_chars <= limit:
                         bsz = size
                         break
                 else:
                     bsz = 1100
-                if bsz < 1800:
+                if bsz < bsz_base:
                     report["warnings"].append(
                         "body on slide %s reduced to %dpt (%d chars > capacity %d)"
                         % (sp_plan.get("slide_number"), bsz // 100,
                            total_chars, eff_cap))
-                # reserve space for siblings: explicit narrowed/shortened body box
-                bbox = None
-                cbx, cby, cbcx, cbcy = content_box(lay)
-                if has_fig and has_tbl:
-                    bbox = (cbx, cby, int(cbcx * 0.50), int(cbcy * 0.55))
-                elif has_fig:
-                    bbox = (cbx, cby, int(cbcx * 0.50), cbcy)
-                elif has_tbl:
-                    bbox = (cbx, cby, cbcx, int(cbcy * 0.42))
+                if regs is None:
+                    # template path: reserve space for siblings explicitly
+                    cbx, cby, cbcx, cbcy = content_box(lay)
+                    if has_fig and has_tbl:
+                        bbox = (cbx, cby, int(cbcx * 0.50), int(cbcy * 0.55))
+                    elif has_fig:
+                        bbox = (cbx, cby, int(cbcx * 0.50), cbcy)
+                    elif has_tbl:
+                        bbox = (cbx, cby, cbcx, int(cbcy * 0.42))
                 body_color, body_bullet_color = None, decor.accent
                 if decor.enabled and role in ("title", "closing", "thanks"):
                     bbox = (int(0.9 * EMU), int(3.85 * EMU),
@@ -1470,9 +1542,13 @@ def build_from_plan(plan_path, template_spec_path, out_pptx, work_dir,
                 tree.append(body_sp)
             images = []
             if has_fig:
-                add_picture(sp_plan, tree, images, lay)
+                add_picture(sp_plan, tree, images, lay,
+                            region=regs["right"] if regs is not None else None)
             if has_tbl:
-                add_table(sp_plan, tree, lay)
+                tbl_region = None
+                if regs is not None:
+                    tbl_region = regs["left_bot"] if has_fig else regs["table_bot"]
+                add_table(sp_plan, tree, lay, region=tbl_region)
             emit_slide(root, lay, lay_part, sp_plan.get("notes") or {}, images)
             built += 1
         except Exception as exc:  # one bad slide must not kill the run

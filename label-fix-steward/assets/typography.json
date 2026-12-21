@@ -1,0 +1,19 @@
+{
+  "size_ratio": 0.62,
+  "min_size_ratio": 0.30,
+  "min_size_px": 9,
+  "line_height_ratio": 1.18,
+  "line_gap_ratio": 0.23,
+  "bilingual_order": ["zh", "en"],
+  "en_scale": 1.0,
+  "grow_steps": [0.0, 0.15, 0.30, 0.45],
+  "grow_max": 0.45,
+  "padding_px": 3,
+  "default_color": "#171717",
+  "align": "center",
+  "valign": "center",
+  "default_fonts": {
+    "latin": ["DejaVu Sans", "Liberation Sans", "Arial", "Helvetica", "Noto Sans"],
+    "cjk": ["Noto Sans CJK SC", "Noto Sans CJK", "Microsoft YaHei", "SimHei", "WenQuanYi Micro Hei", "PingFang SC", "Source Han Sans SC"]
+  }
+}

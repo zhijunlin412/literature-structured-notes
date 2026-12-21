@@ -56,7 +56,10 @@ else SKILL_DIR="$(cd "$(dirname "${BASH_SOURCE[0]:-$0}")/.." && pwd)"; fi
 - `scripts/plan_validate.py` — Stage 4: 16-check pre-render machine gate.
 - `scripts/deck_build.py` — Stage 5: python-pptx engine with automatic ooxml-stdlib
   fallback; preserves template masters/layouts/theme/footers; aspect-safe figures;
-  native tables; CJK `a:ea` fonts; in-place adapt mode.
+  native tables; CJK `a:ea` fonts; in-place adapt mode. On the built-in default
+  template it renders a single-accent academic design system (cover band, title tab,
+  numbered conclusions, styled tables, figure cards, page numbers — see
+  `references/slide_grammar.md` §1b).
 - `scripts/render_audit.py` — Stage 6: 12-point static audit + soffice PDF render +
   PNG rasterization + PDF geometry checks.
 - `scripts/result_finalize.py` — Stage 7: contract-preserving `result.json` assembly.

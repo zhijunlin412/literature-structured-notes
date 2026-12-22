@@ -1,0 +1,190 @@
+{
+  "is_illustrative_example": true,
+  "note": "Illustrative synthetic example for documentation only; not a formal Harbor case, not run on organizer materials, not a precomputed answer.",
+  "schema_version": "1.0",
+  "case_id": "synthetic-demo-001",
+  "language": "en",
+  "audience": "research group meeting",
+  "duration_minutes": 5,
+  "deck_title": "Block Pruning for Efficient Long-Context Inference",
+  "mode": "create_from_template",
+  "slides": [
+    {
+      "slide_number": 1,
+      "role": "title",
+      "layout": 0,
+      "headline": "Adaptive block pruning cuts 64K prefill latency by 38%",
+      "bullets": [],
+      "notes": {
+        "transition": "",
+        "talking_points": "Open with the deployment pain: long-context prompts are slow to prefill.",
+        "emphasis": "38% is end-to-end prefill latency, not a microbenchmark.",
+        "qa_backup": "Paper: Smith & Jones; method is training-free."
+      },
+      "evidence": [
+        {
+          "doc_id": "doc_0",
+          "section": "Abstract",
+          "page": 1,
+          "usage": "supporting_text",
+          "quote": "reduces 64K prefill latency by 38%",
+          "numeric_claims": [
+            {
+              "text": "38%",
+              "unit": "%"
+            }
+          ]
+        }
+      ],
+      "duration_sec": 40
+    },
+    {
+      "slide_number": 2,
+      "role": "problem",
+      "layout": 1,
+      "headline": "Static sliding windows miss long-range dependencies at 64K",
+      "bullets": [
+        "Attention cost grows quadratically while KV-cache grows linearly",
+        "Static windows truncate long-range attention paths",
+        "Learned sparsity (Chen et al.) needs retraining",
+        "Goal: a training-free, auditable alternative"
+      ],
+      "notes": {
+        "transition": "Start from why prefill is slow.",
+        "talking_points": "Explain the memory-wall intuition behind KV-cache growth.",
+        "emphasis": "Prior work belongs to others; do not claim it.",
+        "qa_backup": "Window sizes in prior work: 4096 tokens."
+      },
+      "evidence": [
+        {
+          "doc_id": "doc_0",
+          "section": "1",
+          "page": 1,
+          "usage": "supporting_text",
+          "quote": "Existing static sliding windows miss long-range dependencies at 64K tokens"
+        }
+      ],
+      "duration_sec": 60
+    },
+    {
+      "slide_number": 3,
+      "role": "method",
+      "layout": 1,
+      "headline": "A lightweight scorer keeps the top-30% blocks per head",
+      "bullets": [
+        "Blocks of 64 tokens scored per head",
+        "Contiguous selection preserves cache locality",
+        "Contiguous selection preserves cache locality"
+      ],
+      "figure": {
+        "asset_path": "/app/work/assets/doc_0_fig_1.png",
+        "paper_ref": "Figure 1",
+        "caption": "Overview of the proposed block-pruning framework.",
+        "kind": "schematic_diagram",
+        "max_height_in": 3.0
+      },
+      "notes": {
+        "transition": "With the problem framed, look at the design.",
+        "talking_points": "Walk the pipeline left to right: input, scorer, top-k, cache.",
+        "emphasis": "Scorer is inference-time only; nothing is retrained.",
+        "qa_backup": "Block size ablation is in the appendix; 64 is best."
+      },
+      "evidence": [
+        {
+          "doc_id": "doc_0",
+          "section": "3",
+          "page": 2,
+          "figure_id": "fig:1",
+          "usage": "context_diagram",
+          "quote": "keeps the top 30% blocks",
+          "numeric_claims": [
+            {
+              "text": "30%",
+              "unit": "%"
+            }
+          ]
+        }
+      ],
+      "duration_sec": 70
+    },
+    {
+      "slide_number": 4,
+      "role": "results",
+      "layout": 1,
+      "headline": "82.6% F1 at 130 ms — parity with dense at 62% of its latency",
+      "bullets": [
+        "F1 82.6% vs dense 82.9% (within noise)",
+        "Latency 130 ms vs dense 210 ms",
+        "Beats H2O by 1.2 F1 points"
+      ],
+      "figure": {
+        "asset_path": "/app/work/assets/doc_0_fig_2.png",
+        "paper_ref": "Figure 2",
+        "caption": "Accuracy comparison on LongBench with latency.",
+        "kind": "experimental_data",
+        "max_height_in": 2.8
+      },
+      "notes": {
+        "transition": "Now the numbers.",
+        "talking_points": "Point at the middle group of bars: quality holds while latency drops.",
+        "emphasis": "ours-20% is faster (118 ms) but loses accuracy; we ship 30%.",
+        "qa_backup": "Full LongBench breakdown in Table 1 of the paper."
+      },
+      "evidence": [
+        {
+          "doc_id": "doc_0",
+          "section": "4",
+          "page": 4,
+          "figure_id": "fig:2",
+          "usage": "quantitative_result",
+          "quote": "improves F1 by 1.2 points over H2O and cuts latency by 38%",
+          "numeric_claims": [
+            {
+              "text": "82.6%",
+              "unit": "%"
+            },
+            {
+              "text": "130 ms",
+              "unit": "ms"
+            }
+          ]
+        }
+      ],
+      "derived_claims": [
+        {
+          "text": "62%",
+          "expression": "130 / 210 * 100",
+          "source_values": ["130 ms", "210 ms"]
+        }
+      ],
+      "duration_sec": 70
+    },
+    {
+      "slide_number": 5,
+      "role": "conclusion",
+      "layout": 1,
+      "headline": "English-only evaluation and a sensitive block-size knob",
+      "bullets": [
+        "Multilingual performance untested",
+        "Block size is a sensitive hyperparameter",
+        "Contiguous block choice enables auditable 64K inference"
+      ],
+      "notes": {
+        "transition": "Close with what the method does not claim.",
+        "talking_points": "State the two limitations before the audience asks.",
+        "emphasis": "Limitations are from the paper itself (Section 5).",
+        "qa_backup": "Next step: multilingual eval and learned block sizing."
+      },
+      "evidence": [
+        {
+          "doc_id": "doc_0",
+          "section": "5",
+          "page": 5,
+          "usage": "supporting_text",
+          "quote": "We evaluate English benchmarks only"
+        }
+      ],
+      "duration_sec": 50
+    }
+  ]
+}
